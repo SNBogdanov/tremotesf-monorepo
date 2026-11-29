@@ -10,6 +10,7 @@
 #include <cmath>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <unordered_map>
 
@@ -555,6 +556,8 @@ namespace tremotesf {
         QAction* mSettingsAction{};
         QAction* mServerSettingsAction{};
         QAction* mAltSpeedLimitsAction{};
+        bool mUpdatingAltSpeedLimitsAction{};
+        std::optional<bool> mPendingAltSpeedLimitsEnabled{};
 
         std::vector<QAction*> mConnectionDependentActions;
 
@@ -656,15 +659,46 @@ namespace tremotesf {
             mAltSpeedLimitsAction->setCheckable(true);
             mAltSpeedLimitsAction->setChecked(mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled);
             updateAltSpeedLimitsAction();
-            QObject::connect(mAltSpeedLimitsAction, &QAction::toggled, this, [this](bool enabled) {
-                updateAltSpeedLimitsAction();
-                mViewModel.rpc()->serverSettings()->setAlternativeSpeedLimitsEnabled(enabled);
-            });
-            QObject::connect(mViewModel.rpc()->serverSettings(), &ServerSettings::changed, this, [this] {
-                const QSignalBlocker blocker(mAltSpeedLimitsAction);
+
+            auto* altSpeedLimitsSyncTimer = new QTimer(this);
+            altSpeedLimitsSyncTimer->setSingleShot(true);
+            altSpeedLimitsSyncTimer->setInterval(3000);
+            QObject::connect(altSpeedLimitsSyncTimer, &QTimer::timeout, this, [this] {
+                mPendingAltSpeedLimitsEnabled.reset();
+                mUpdatingAltSpeedLimitsAction = true;
                 mAltSpeedLimitsAction->setChecked(
                     mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled
                 );
+                mUpdatingAltSpeedLimitsAction = false;
+                updateAltSpeedLimitsAction();
+            });
+
+            QObject::connect(
+                mAltSpeedLimitsAction,
+                &QAction::toggled,
+                this,
+                [this, altSpeedLimitsSyncTimer](bool enabled) {
+                    updateAltSpeedLimitsAction();
+                    if (mUpdatingAltSpeedLimitsAction) {
+                        return;
+                    }
+                    // Keep the button state optimistic until the server confirms the
+                    // change; otherwise an in-flight session-get with the old value
+                    // can reset the button before the server applies the request.
+                    mPendingAltSpeedLimitsEnabled = enabled;
+                    altSpeedLimitsSyncTimer->start();
+                    mViewModel.rpc()->serverSettings()->setAlternativeSpeedLimitsEnabled(enabled);
+                }
+            );
+            QObject::connect(mViewModel.rpc()->serverSettings(), &ServerSettings::changed, this, [this] {
+                if (mPendingAltSpeedLimitsEnabled.has_value()) {
+                    return;
+                }
+                mUpdatingAltSpeedLimitsAction = true;
+                mAltSpeedLimitsAction->setChecked(
+                    mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled
+                );
+                mUpdatingAltSpeedLimitsAction = false;
                 updateAltSpeedLimitsAction();
             });
             mConnectionDependentActions.push_back(mAltSpeedLimitsAction);

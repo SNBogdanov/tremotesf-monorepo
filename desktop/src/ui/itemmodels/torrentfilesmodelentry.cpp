@@ -57,6 +57,8 @@ namespace tremotesf {
         }
         if (wantedState != mWantedState) {
             mWantedState = wantedState;
+            mWantedSize = wanted ? mSize : 0;
+            mWantedCompletedSize = wanted ? mCompletedSize : 0;
             return true;
         }
         return false;
@@ -97,6 +99,12 @@ namespace tremotesf {
         setChanged(mWantedState, wantedState, changed);
         setChanged(mPriority, priority, changed);
         setChanged(mCompletedSize, completedSize, changed);
+        if (!isDirectory()) {
+            const long long wantedSize = mWantedState == WantedState::Wanted ? mSize : 0;
+            const long long wantedCompletedSize = mWantedState == WantedState::Wanted ? mCompletedSize : 0;
+            setChanged(mWantedSize, wantedSize, changed);
+            setChanged(mWantedCompletedSize, wantedCompletedSize, changed);
+        }
         return changed;
     }
 
@@ -137,10 +145,14 @@ namespace tremotesf {
         if (children.empty()) return false;
         const auto& firstChild = children.front();
         long long completedSize = firstChild.completedSize();
+        long long wantedSize = firstChild.wantedSize();
+        long long wantedCompletedSize = firstChild.wantedCompletedSize();
         WantedState wantedState = firstChild.wantedState();
         Priority priority = firstChild.priority();
         for (const auto& child : children | std::views::drop(1)) {
             completedSize += child.completedSize();
+            wantedSize += child.wantedSize();
+            wantedCompletedSize += child.wantedCompletedSize();
             if (wantedState != TorrentFilesModelEntry::WantedState::Mixed && child.wantedState() != wantedState) {
                 wantedState = TorrentFilesModelEntry::WantedState::Mixed;
             }
@@ -148,6 +160,7 @@ namespace tremotesf {
                 priority = TorrentFilesModelEntry::Priority::Mixed;
             }
         }
+        setWantedSizes(wantedSize, wantedCompletedSize);
         return update(wantedState, priority, completedSize);
     }
 }

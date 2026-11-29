@@ -41,8 +41,19 @@ namespace tremotesf {
         void setSize(long long size) { mSize = size; }
 
         inline long long completedSize() const { return mCompletedSize; }
+        inline long long wantedSize() const { return mWantedSize; }
+        inline long long wantedCompletedSize() const { return mWantedCompletedSize; }
         inline double progress() const {
+            if (isDirectory()) {
+                return mWantedSize > 0 ? static_cast<double>(mWantedCompletedSize) / static_cast<double>(mWantedSize)
+                                       : 0.0;
+            }
             return mSize > 0 ? static_cast<double>(mCompletedSize) / static_cast<double>(mSize) : 0.0;
+        }
+
+        inline void setWantedSizes(long long wantedSize, long long wantedCompletedSize) {
+            mWantedSize = wantedSize;
+            mWantedCompletedSize = wantedCompletedSize;
         }
 
         inline WantedState wantedState() const { return mWantedState; }
@@ -96,6 +107,8 @@ namespace tremotesf {
         QString mName;
         long long mSize{};
         long long mCompletedSize{};
+        long long mWantedSize{};
+        long long mWantedCompletedSize{};
         int mRow;
         WantedState mWantedState{};
         Priority mPriority{};
@@ -124,6 +137,8 @@ namespace tremotesf {
             : mName(std::move(name)),
               mSize(size),
               mCompletedSize(completedSize),
+              mWantedSize(wanted ? size : 0),
+              mWantedCompletedSize(wanted ? completedSize : 0),
               mRow(row),
               mWantedState(wanted ? WantedState::Wanted : WantedState::Unwanted),
               mPriority(priority),

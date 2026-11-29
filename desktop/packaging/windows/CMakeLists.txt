@@ -11,6 +11,7 @@ set(CPACK_PACKAGE_EXECUTABLES "tremotesf;Tremotesf")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "Tremotesf")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_SOURCE_DIR}/license.rtf")
 set(CPACK_WIX_VERSION 4)
+set(CPACK_WIX_TEMPLATE "${CMAKE_CURRENT_SOURCE_DIR}/WIX.template.in")
 set(CPACK_WIX_INSTALL_SCOPE perMachine)
 set(CPACK_WIX_UPGRADE_GUID "67e0511b-d9de-4b3c-a604-0dd47522d451")
 # Stable ProductCode for a given version: rerunning a rebuilt installer of the

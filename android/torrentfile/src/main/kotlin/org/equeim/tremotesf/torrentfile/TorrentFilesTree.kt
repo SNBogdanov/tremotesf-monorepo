@@ -565,7 +565,10 @@ open class TorrentFilesTree(
             when (node) {
                 is FileNode -> {
                     val item = node.item
-                    if (item.size > 0 && item.completedSize >= item.size) {
+                    if (item.wantedState == Item.WantedState.Wanted
+                        && item.size > 0
+                        && item.completedSize >= item.size
+                    ) {
                         size += item.size
                     }
                 }

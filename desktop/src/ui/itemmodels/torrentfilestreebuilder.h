@@ -146,6 +146,8 @@ namespace tremotesf {
             if (children.empty()) return;
             long long size{};
             long long completedSize{};
+            long long wantedSize{};
+            long long wantedCompletedSize{};
             TorrentFilesModelEntry::WantedState wantedState{};
             TorrentFilesModelEntry::Priority priority{};
             bool isFirst = true;
@@ -158,6 +160,8 @@ namespace tremotesf {
                 }
                 size += child.size();
                 completedSize += child.completedSize();
+                wantedSize += child.wantedSize();
+                wantedCompletedSize += child.wantedCompletedSize();
                 if (isFirst) {
                     wantedState = child.wantedState();
                     priority = child.priority();
@@ -173,6 +177,7 @@ namespace tremotesf {
                 }
             }
             directory->setSize(size);
+            directory->setWantedSizes(wantedSize, wantedCompletedSize);
             directory->update(wantedState, priority, completedSize);
         }
 

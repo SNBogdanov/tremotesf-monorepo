@@ -69,9 +69,6 @@ namespace tremotesf {
             updateAltSpeedLimitIcon();
         };
         updateAltSpeedLimitsButton(mRpc->serverSettings()->data().alternativeSpeedLimitsEnabled);
-        QObject::connect(mRpc->serverSettings(), &ServerSettings::changed, this, [this, updateAltSpeedLimitsButton] {
-            updateAltSpeedLimitsButton(mRpc->serverSettings()->data().alternativeSpeedLimitsEnabled);
-        });
         QObject::connect(
             mAltSpeedLimitsAction,
             &QAction::toggled,

@@ -372,7 +372,7 @@ namespace tremotesf {
                 wantedSizeLabel->setText(formatutils::formatByteSize(mTorrent->data().sizeWhenDone));
                 qint64 completedFilesSize = 0;
                 for (const auto& file : mTorrent->files()) {
-                    if (file.size > 0 && file.completedSize >= file.size) {
+                    if (file.wanted && file.size > 0 && file.completedSize >= file.size) {
                         completedFilesSize += file.size;
                     }
                 }

@@ -7,7 +7,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
     <Fragment>
         <StandardDirectory Id="DesktopFolder">
-            <Component Id="DesktopShortcutComponent" Guid="*" Condition="DESKTOPSHORTCUT">
+            <Component Id="DesktopShortcutComponent" Guid="{0D2898F6-F14C-5E38-80D6-3979C8311705}" Condition="DESKTOPSHORTCUT">
                 <Shortcut
                     Id="DesktopShortcut"
                     Name="Tremotesf"
