@@ -23,28 +23,46 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
+import org.equeim.tremotesf.BuildConfig
 import org.equeim.tremotesf.R
 
 @Composable
 fun CheckForUpdatesButton(modifier: Modifier = Modifier) {
+    UpdateButton(devBuild = false, modifier = modifier)
+}
+
+/**
+ * Shown instead of [CheckForUpdatesButton] on a development build: the question there is not
+ * "is something newer" but "put me back on the published release", which must also work when the
+ * versions are equal.
+ */
+@Composable
+fun ReturnToReleaseButton(modifier: Modifier = Modifier) {
+    UpdateButton(devBuild = true, modifier = modifier)
+}
+
+@Composable
+private fun UpdateButton(devBuild: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
     var downloading by remember { mutableStateOf(false) }
     var update by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
+    var releaseOlder by remember { mutableStateOf<String?>(null) }
     var upToDate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    val title = stringResource(if (devBuild) R.string.return_to_release else R.string.check_for_updates)
 
     OutlinedButton(
         onClick = {
             checking = true
             scope.launch {
                 try {
-                    val result = UpdateChecker.checkForUpdate()
-                    if (result == null) {
-                        upToDate = true
-                    } else {
-                        update = result
+                    when (val result = UpdateChecker.checkForUpdate(devBuild)) {
+                        UpdateChecker.CheckResult.UpToDate -> upToDate = true
+                        is UpdateChecker.CheckResult.UpdateAvailable -> update = result.info
+                        is UpdateChecker.CheckResult.ReleaseOlder -> releaseOlder = result.version
                     }
                 } catch (e: Exception) {
                     error = context.getString(R.string.update_check_failed, e.message.orEmpty())
@@ -56,13 +74,13 @@ fun CheckForUpdatesButton(modifier: Modifier = Modifier) {
         enabled = !checking && !downloading,
         modifier = modifier.fillMaxWidth()
     ) {
-        Text(stringResource(R.string.check_for_updates))
+        Text(title)
     }
 
     if (checking) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text(stringResource(R.string.check_for_updates)) },
+            title = { Text(title) },
             text = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -97,7 +115,7 @@ fun CheckForUpdatesButton(modifier: Modifier = Modifier) {
     if (upToDate) {
         AlertDialog(
             onDismissRequest = { upToDate = false },
-            title = { Text(stringResource(R.string.check_for_updates)) },
+            title = { Text(title) },
             text = { Text(stringResource(R.string.update_up_to_date)) },
             confirmButton = {
                 TextButton(onClick = { upToDate = false }) {
@@ -107,10 +125,31 @@ fun CheckForUpdatesButton(modifier: Modifier = Modifier) {
         )
     }
 
+    releaseOlder?.let { version ->
+        AlertDialog(
+            onDismissRequest = { releaseOlder = null },
+            title = { Text(title) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.release_older_than_build,
+                        version,
+                        BuildConfig.VERSION_NAME
+                    )
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { releaseOlder = null }) {
+                    Text(stringResource(android.R.string.ok))
+                }
+            }
+        )
+    }
+
     error?.let { message ->
         AlertDialog(
             onDismissRequest = { error = null },
-            title = { Text(stringResource(R.string.check_for_updates)) },
+            title = { Text(title) },
             text = { Text(message) },
             confirmButton = {
                 TextButton(onClick = { error = null }) {
@@ -123,8 +162,16 @@ fun CheckForUpdatesButton(modifier: Modifier = Modifier) {
     update?.let { info ->
         AlertDialog(
             onDismissRequest = { update = null },
-            title = { Text(stringResource(R.string.update_available_title)) },
-            text = { Text(stringResource(R.string.update_available_message, info.version)) },
+            title = { Text(title) },
+            text = {
+                Text(
+                    if (devBuild) {
+                        stringResource(R.string.return_to_release_message, info.version)
+                    } else {
+                        stringResource(R.string.update_available_message, info.version)
+                    }
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

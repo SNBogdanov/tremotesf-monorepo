@@ -89,6 +89,7 @@ import org.equeim.tremotesf.ui.ArrowDownward
 import org.equeim.tremotesf.ui.ArrowUpward
 import org.equeim.tremotesf.ui.ComponentPreview
 import org.equeim.tremotesf.ui.Dimens
+import org.equeim.tremotesf.ui.HourglassEmpty
 import org.equeim.tremotesf.ui.Pause
 import org.equeim.tremotesf.ui.TorrentRenameDialog
 import org.equeim.tremotesf.ui.TorrentsRemoveDialog
@@ -484,7 +485,7 @@ private fun StatusIcon(status: TorrentStatus, modifier: Modifier = Modifier) {
         imageVector = when (status) {
             TorrentStatus.Paused,
             TorrentStatus.PausedDueToSpace -> Icons.Filled.Pause
-            TorrentStatus.WaitingForSpaceToMove -> Icons.Filled.ArrowDownward
+            TorrentStatus.WaitingForSpaceToMove -> Icons.Filled.HourglassEmpty
             TorrentStatus.RunningScript -> Icons.Filled.Refresh
             TorrentStatus.Moving -> Icons.Filled.Share
 

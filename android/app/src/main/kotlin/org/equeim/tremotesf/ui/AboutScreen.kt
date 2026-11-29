@@ -187,7 +187,11 @@ private fun AboutTab(innerPadding: PaddingValues, showLicense: () -> Unit) {
             Text(stringResource(R.string.license))
         }
 
-        CheckForUpdatesButton()
+        if (BuildConfig.DEBUG) {
+            ReturnToReleaseButton()
+        } else {
+            CheckForUpdatesButton()
+        }
     }
 }
 

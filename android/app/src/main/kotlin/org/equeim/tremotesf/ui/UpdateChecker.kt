@@ -36,6 +36,24 @@ object UpdateChecker {
         val sha256: String,
     )
 
+    sealed interface CheckResult {
+        data object UpToDate : CheckResult
+
+        data class UpdateAvailable(val info: UpdateInfo) : CheckResult
+
+        /** The published release is older than this development build. */
+        data class ReleaseOlder(val version: String) : CheckResult
+    }
+
+    /**
+     * A development build is signed with the release key and carries the release application id,
+     * so a published release installs over it at the same version. Such a build must therefore be
+     * able to see the release even when the versions are equal, which is what "Return to release"
+     * needs.
+     */
+    val isDevBuild: Boolean
+        get() = BuildConfig.DEBUG
+
     @Serializable
     private data class Manifest(
         val version: String,
@@ -49,18 +67,22 @@ object UpdateChecker {
         val sha256: String,
     )
 
-    suspend fun checkForUpdate(): UpdateInfo? = withContext(Dispatchers.IO) {
-        val text = openStream(MANIFEST_URL).bufferedReader().use { it.readText() }
-        val manifest = json.decodeFromString<Manifest>(text)
-        val asset = manifest.android ?: return@withContext null
-        if (asset.versionCode <= BuildConfig.VERSION_CODE) {
-            return@withContext null
+    suspend fun checkForUpdate(devBuild: Boolean = isDevBuild): CheckResult =
+        withContext(Dispatchers.IO) {
+            val text = openStream(MANIFEST_URL).bufferedReader().use { it.readText() }
+            val manifest = json.decodeFromString<Manifest>(text)
+            val asset = manifest.android ?: return@withContext CheckResult.UpToDate
+            if (!asset.url.startsWith(DOWNLOAD_URL_PREFIX) || asset.sha256.isBlank()) {
+                throw IOException("Invalid update manifest")
+            }
+            val info = UpdateInfo(manifest.version, asset.versionCode, asset.url, asset.sha256)
+            when {
+                asset.versionCode > BuildConfig.VERSION_CODE -> CheckResult.UpdateAvailable(info)
+                asset.versionCode == BuildConfig.VERSION_CODE && devBuild -> CheckResult.UpdateAvailable(info)
+                asset.versionCode < BuildConfig.VERSION_CODE && devBuild -> CheckResult.ReleaseOlder(manifest.version)
+                else -> CheckResult.UpToDate
+            }
         }
-        if (!asset.url.startsWith(DOWNLOAD_URL_PREFIX) || asset.sha256.isBlank()) {
-            throw IOException("Invalid update manifest")
-        }
-        UpdateInfo(manifest.version, asset.versionCode, asset.url, asset.sha256)
-    }
 
     suspend fun downloadApk(context: Context, info: UpdateInfo): File = withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }

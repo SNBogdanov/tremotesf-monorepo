@@ -601,6 +601,9 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <string name="update_download_failed">Failed to download update: %1$s</string>
     <string name="update_install_failed">Failed to start installer: %1$s</string>
     <string name="install">Install</string>
+    <string name="return_to_release">Return to release</string>
+    <string name="return_to_release_message">Install the published release %1$s over this development build?</string>
+    <string name="release_older_than_build">The latest published release is %1$s, older than this development build (%2$s).</string>
     <string name="maintainer">Maintainer</string>
     <string name="contributor">Contributor</string>
 
