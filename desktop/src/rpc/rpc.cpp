@@ -526,12 +526,31 @@ namespace tremotesf {
         mBackgroundRequestsCoroutineScope.launch(postRequest("torrent-reannounce"_L1, {{u"ids"_s, toJsonArray(ids)}}));
     }
 
-    void Rpc::setSessionProperty(QString property, QJsonValue value) {
-        setSessionProperties({{property, std::move(value)}});
+    void Rpc::setSessionProperty(QString property, QJsonValue value, bool refreshServerSettings) {
+        setSessionProperties({{property, std::move(value)}}, refreshServerSettings);
     }
 
-    void Rpc::setSessionProperties(QJsonObject properties) {
-        mBackgroundRequestsCoroutineScope.launch(postRequest("session-set"_L1, std::move(properties), false));
+    void Rpc::setSessionProperties(QJsonObject properties, bool refreshServerSettings) {
+        if (refreshServerSettings) {
+            // Re-read the session settings right after the server accepted the change, so that
+            // flags toggled from the UI (e.g. alternative speed limits) are confirmed now instead
+            // of on the next periodic update.
+            mBackgroundRequestsCoroutineScope.launch(
+                setSessionPropertiesAndRefreshServerSettings(std::move(properties))
+            );
+        } else {
+            mBackgroundRequestsCoroutineScope.launch(postRequest("session-set"_L1, std::move(properties), false));
+        }
+    }
+
+    Coroutine<> Rpc::setSessionPropertiesAndRefreshServerSettings(QJsonObject properties) {
+        if (!isConnected()) {
+            co_return;
+        }
+        const auto response = co_await mRequestRouter->postRequest("session-set"_L1, std::move(properties));
+        if (response.success) {
+            co_await getServerSettings();
+        }
     }
 
     void Rpc::setTorrentProperty(int id, QString property, QJsonValue value, bool updateIfSuccessful) {

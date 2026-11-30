@@ -7,17 +7,21 @@
 #include <memory>
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QProcess>
 #include <QProgressDialog>
 #include <QStandardPaths>
+#include <QStringList>
 #include <QTimer>
 #include <QUrl>
 #include <QVersionNumber>
@@ -210,27 +214,71 @@ namespace tremotesf {
             }
 
 #ifdef Q_OS_WIN
-            const auto parameters = QStringLiteral("/i \"%1\" /passive /norestart").arg(QDir::toNativeSeparators(filePath));
-            SHELLEXECUTEINFOW info{};
-            info.cbSize = sizeof(info);
-            info.fMask = SEE_MASK_NOCLOSEPROCESS;
-            info.lpVerb = L"runas";
-            info.lpFile = L"msiexec.exe";
-            info.lpParameters = reinterpret_cast<LPCWSTR>(parameters.utf16());
-            info.nShow = SW_SHOWNORMAL;
-            if (!ShellExecuteExW(&info)) {
-                showError(qApp->translate("tremotesf", "Failed to start the installer"));
-                return;
-            }
-            if (info.hProcess) {
-                CloseHandle(info.hProcess);
-            }
-            QCoreApplication::quit();
+            installUpdateAndRestart(filePath);
 #else
             showError(qApp->translate("tremotesf", "Update installation is supported only on Windows"));
 #endif
         });
     }
+
+#ifdef Q_OS_WIN
+    void UpdateChecker::installUpdateAndRestart(const QString& msiPath) {
+        // The application must exit before the installer replaces its files, and nothing would
+        // bring it back afterwards. Start a detached helper that waits for this process to exit,
+        // runs the installer and then launches the application again. The helper runs unelevated,
+        // so the restarted application is a normal user process; only msiexec is elevated.
+        const auto directory = QFileInfo(msiPath).absolutePath();
+        if (directory.isEmpty()) {
+            showError(qApp->translate("tremotesf", "Failed to find a temporary directory"));
+            return;
+        }
+        const auto scriptPath = QDir(directory).filePath(QStringLiteral("tremotesf-update-helper.ps1"));
+        QFile script(scriptPath);
+        if (!script.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            showError(qApp->translate("tremotesf", "Failed to create update file: %1").arg(script.errorString()));
+            return;
+        }
+        script.write(R"(param([int]$AppPid, [string]$MsiPath, [string]$AppExe)
+$log = Join-Path $env:TEMP 'tremotesf-update.log'
+while (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
+try {
+    $process = Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i', ('"' + $MsiPath + '"'), '/passive', '/norestart' -Verb RunAs -Wait -PassThru
+    if ($process.ExitCode -ne 0 -and $process.ExitCode -ne 3010) {
+        "msiexec exit code $($process.ExitCode)" | Add-Content -LiteralPath $log
+    }
+} catch {
+    $_ | Out-String | Add-Content -LiteralPath $log
+} finally {
+    Start-Process -FilePath $AppExe
+    Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
+}
+)");
+        script.close();
+
+        const QStringList arguments{
+            QStringLiteral("-NoProfile"),
+            QStringLiteral("-ExecutionPolicy"),
+            QStringLiteral("Bypass"),
+            QStringLiteral("-WindowStyle"),
+            QStringLiteral("Hidden"),
+            QStringLiteral("-File"),
+            scriptPath,
+            QStringLiteral("-AppPid"),
+            QString::number(QCoreApplication::applicationPid()),
+            QStringLiteral("-MsiPath"),
+            msiPath,
+            QStringLiteral("-AppExe"),
+            QCoreApplication::applicationFilePath()
+        };
+        const auto started = QProcess::startDetached(QStringLiteral("powershell.exe"), arguments);
+        if (!started) {
+            QFile::remove(scriptPath);
+            showError(qApp->translate("tremotesf", "Failed to start the installer"));
+            return;
+        }
+        QCoreApplication::quit();
+    }
+#endif
 
     void UpdateChecker::showError(const QString& message) {
         QMessageBox::warning(mParentWindow, qApp->translate("tremotesf", "Check for Updates"), message);

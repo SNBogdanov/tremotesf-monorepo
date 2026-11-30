@@ -662,15 +662,22 @@ namespace tremotesf {
 
             auto* altSpeedLimitsSyncTimer = new QTimer(this);
             altSpeedLimitsSyncTimer->setSingleShot(true);
-            altSpeedLimitsSyncTimer->setInterval(3000);
-            QObject::connect(altSpeedLimitsSyncTimer, &QTimer::timeout, this, [this] {
-                mPendingAltSpeedLimitsEnabled.reset();
+            altSpeedLimitsSyncTimer->setInterval(10000);
+
+            const auto syncWithServer = [this] {
                 mUpdatingAltSpeedLimitsAction = true;
                 mAltSpeedLimitsAction->setChecked(
                     mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled
                 );
                 mUpdatingAltSpeedLimitsAction = false;
                 updateAltSpeedLimitsAction();
+            };
+
+            QObject::connect(altSpeedLimitsSyncTimer, &QTimer::timeout, this, [this, syncWithServer] {
+                // The server never reported the requested value (failed request or a server that
+                // ignored the change): fall back to what the server says.
+                mPendingAltSpeedLimitsEnabled.reset();
+                syncWithServer();
             });
 
             QObject::connect(
@@ -690,17 +697,40 @@ namespace tremotesf {
                     mViewModel.rpc()->serverSettings()->setAlternativeSpeedLimitsEnabled(enabled);
                 }
             );
-            QObject::connect(mViewModel.rpc()->serverSettings(), &ServerSettings::changed, this, [this] {
-                if (mPendingAltSpeedLimitsEnabled.has_value()) {
-                    return;
+            QObject::connect(
+                mViewModel.rpc()->serverSettings(),
+                &ServerSettings::changed,
+                this,
+                [this, altSpeedLimitsSyncTimer, syncWithServer] {
+                    if (mPendingAltSpeedLimitsEnabled.has_value()) {
+                        const bool serverEnabled =
+                            mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled;
+                        if (serverEnabled != *mPendingAltSpeedLimitsEnabled) {
+                            // Still an update that was in flight before our request reached the server.
+                            return;
+                        }
+                        mPendingAltSpeedLimitsEnabled.reset();
+                        altSpeedLimitsSyncTimer->stop();
+                    }
+                    syncWithServer();
                 }
-                mUpdatingAltSpeedLimitsAction = true;
-                mAltSpeedLimitsAction->setChecked(
-                    mViewModel.rpc()->serverSettings()->data().alternativeSpeedLimitsEnabled
-                );
-                mUpdatingAltSpeedLimitsAction = false;
-                updateAltSpeedLimitsAction();
-            });
+            );
+            QObject::connect(
+                mViewModel.rpc(),
+                &Rpc::connectedChanged,
+                this,
+                [this, altSpeedLimitsSyncTimer, syncWithServer] {
+                    if (mViewModel.rpc()->isConnected()) {
+                        return;
+                    }
+                    // A pending request died together with the connection.
+                    if (mPendingAltSpeedLimitsEnabled.has_value()) {
+                        mPendingAltSpeedLimitsEnabled.reset();
+                        altSpeedLimitsSyncTimer->stop();
+                        syncWithServer();
+                    }
+                }
+            );
             mConnectionDependentActions.push_back(mAltSpeedLimitsAction);
         }
 

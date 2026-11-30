@@ -186,8 +186,8 @@ namespace tremotesf {
 
         void reannounceTorrents(std::span<const int> ids);
 
-        void setSessionProperty(QString property, QJsonValue value);
-        void setSessionProperties(QJsonObject properties);
+        void setSessionProperty(QString property, QJsonValue value, bool refreshServerSettings = false);
+        void setSessionProperties(QJsonObject properties, bool refreshServerSettings = false);
         void setTorrentProperty(int id, QString property, QJsonValue value, bool updateIfSuccessful = false);
         void setTorrentsIncompleteDirectory(std::span<const int> ids, QString directory, bool move);
         void setTorrentsLocation(std::span<const int> ids, QString location, bool moveFiles);
@@ -222,6 +222,7 @@ namespace tremotesf {
         void emitSignalsOnConnectionStateChanged(ConnectionState oldConnectionState);
 
         Coroutine<> postRequest(QLatin1String method, QJsonObject arguments, bool updateIfSuccessful = true);
+        Coroutine<> setSessionPropertiesAndRefreshServerSettings(QJsonObject properties);
 
         Coroutine<> addTorrentFileImpl(
             QString filePath,

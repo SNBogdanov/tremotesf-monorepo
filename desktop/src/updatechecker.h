@@ -24,6 +24,9 @@ namespace tremotesf {
 
     private:
         void downloadUpdate(const QUrl& url, const QString& sha256, const QString& version);
+#ifdef Q_OS_WIN
+        void installUpdateAndRestart(const QString& msiPath);
+#endif
         void showError(const QString& message);
         void closeProgress();
 

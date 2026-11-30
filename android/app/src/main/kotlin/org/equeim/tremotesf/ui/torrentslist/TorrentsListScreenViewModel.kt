@@ -50,7 +50,6 @@ import org.equeim.tremotesf.rpc.RpcRequestState
 import org.equeim.tremotesf.rpc.Server
 import org.equeim.tremotesf.rpc.normalizePath
 import org.equeim.tremotesf.rpc.performPeriodicRequest
-import org.equeim.tremotesf.rpc.performRecoveringRequestIntoStateFlow
 import org.equeim.tremotesf.rpc.requests.NormalizedRpcPath
 import org.equeim.tremotesf.rpc.requests.Torrent
 import org.equeim.tremotesf.rpc.requests.TorrentStatus
@@ -136,12 +135,55 @@ class TorrentsListScreenViewModel(application: Application, savedStateHandle: Sa
         }
     }
 
-    val alternativeSpeedLimitsEnabled: StateFlow<RpcRequestState<Boolean>> =
-        GlobalRpcClient.performRecoveringRequestIntoStateFlow(viewModelScope) { checkIfAlternativeSpeedLimitsEnabled() }
+    private val alternativeSpeedLimitsRefreshRequests = MutableSharedFlow<Unit>()
+
+    /**
+     * Set while the user's toggle has not been confirmed by the server yet. The switch must react
+     * to the tap immediately, but only the server knows the actual state, so the requested value
+     * is shown until the server reports it.
+     */
+    private val pendingAlternativeSpeedLimitsEnabled = MutableStateFlow<Boolean?>(null)
+
+    private val serverAlternativeSpeedLimitsEnabled: StateFlow<RpcRequestState<Boolean>> =
+        GlobalRpcClient.performPeriodicRequest(alternativeSpeedLimitsRefreshRequests) {
+            checkIfAlternativeSpeedLimitsEnabled()
+        }.stateInRpcRequest(GlobalRpcClient, viewModelScope + Dispatchers.Default)
+
+    val alternativeSpeedLimitsEnabled: StateFlow<RpcRequestState<Boolean>> = combine(
+        serverAlternativeSpeedLimitsEnabled,
+        pendingAlternativeSpeedLimitsEnabled
+    ) { serverState, pending ->
+        if (pending == null || serverState is RpcRequestState.Error) serverState else RpcRequestState.Loaded(pending)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), RpcRequestState.Loading)
+
+    init {
+        viewModelScope.launch {
+            serverAlternativeSpeedLimitsEnabled.collect { serverState ->
+                val pending = pendingAlternativeSpeedLimitsEnabled.value ?: return@collect
+                if (serverState is RpcRequestState.Loaded && serverState.response == pending) {
+                    pendingAlternativeSpeedLimitsEnabled.value = null
+                }
+            }
+        }
+    }
 
     fun setAlternativeSpeedLimitsEnabled(enabled: Boolean) {
-        GlobalRpcClient.performBackgroundRpcRequest(R.string.set_server_settings_error) {
-            setAlternativeLimitsEnabled(enabled)
+        pendingAlternativeSpeedLimitsEnabled.value = enabled
+        viewModelScope.launch {
+            var confirmedValue: Boolean? = null
+            val success = GlobalRpcClient.awaitBackgroundRpcRequest(R.string.set_server_settings_error) {
+                setAlternativeLimitsEnabled(enabled)
+                // Re-read the state so that the confirmed value replaces the optimistic one now,
+                // not on the next periodic refresh.
+                confirmedValue = checkIfAlternativeSpeedLimitsEnabled()
+            }
+            if (!success) {
+                pendingAlternativeSpeedLimitsEnabled.value = null
+                return@launch
+            }
+            alternativeSpeedLimitsRefreshRequests.tryEmit(Unit)
+            // If the server refused the change, show what it actually has instead of our value.
+            pendingAlternativeSpeedLimitsEnabled.value = confirmedValue ?: enabled
         }
     }
 

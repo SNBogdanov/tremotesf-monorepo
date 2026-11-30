@@ -406,7 +406,11 @@ namespace tremotesf {
     void ServerSettings::setAlternativeSpeedLimitsEnabled(bool enabled) {
         mData.alternativeSpeedLimitsEnabled = enabled;
         if (mSaveOnSet) {
-            mRpc->setSessionProperty(alternativeSpeedLimitsEnabledKey, mData.alternativeSpeedLimitsEnabled);
+            mRpc->setSessionProperty(
+                alternativeSpeedLimitsEnabledKey,
+                mData.alternativeSpeedLimitsEnabled,
+                true
+            );
         }
     }
 
