@@ -40,6 +40,7 @@ namespace tremotesf {
         void startWhisparrAnalysis();
         void analyzeNextTorrent();
         void finishAnalysis();
+        [[nodiscard]] bool askToUseTorrentNames();
         void confirmAndSave(const QVector<QPair<QString, QVector<int>>>& groups);
         void performSave(const QVector<QPair<QString, QVector<int>>>& groups);
         void updateUiEnabled(bool enabled);

@@ -46,6 +46,13 @@ namespace tremotesf::whisparr {
         return false;
     }
 
+    /// The topic name provided by the server's fork is usually a better scene title than the
+    /// torrent or file name, so it is preferred whenever it is set.
+    inline QString preferredTitle(const QString& topicName, const QString& fallback) {
+        const auto trimmedTopic = topicName.trimmed();
+        return trimmedTopic.isEmpty() ? fallback : trimmedTopic;
+    }
+
     inline QString joinRemotePath(const QString& directory, const QString& path) {
         if (directory.isEmpty()) {
             return path;

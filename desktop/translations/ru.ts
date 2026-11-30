@@ -2894,6 +2894,10 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
         <translation>Файл не распознан</translation>
     </message>
     <message>
+        <source>Another file would get the same name, not renamed</source>
+        <translation>Другой файл получил бы то же имя, переименование не выполняется</translation>
+    </message>
+    <message>
         <source>Whisparr could not recognize any files</source>
         <translation>Whisparr не смог распознать ни одного файла</translation>
     </message>
@@ -2932,6 +2936,22 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
     <message>
         <source>Whisparr could not determine archive names:</source>
         <translation>Whisparr не смог определить имена архивов:</translation>
+    </message>
+    <message>
+        <source>Whisparr could not determine archive names for some torrents:</source>
+        <translation>Whisparr не смог определить имена архивов для некоторых торрентов:</translation>
+    </message>
+    <message>
+        <source>Use the first word of the torrent name (up to the first space or dot) as the archive name for these torrents?</source>
+        <translation>Использовать первое слово из имени торрента (до первого пробела или точки) как имя архива для этих торрентов?</translation>
+    </message>
+    <message>
+        <source>Use torrent names</source>
+        <translation>Использовать имена торрентов</translation>
+    </message>
+    <message>
+        <source>Could not determine an archive name for %1</source>
+        <translation>Не удалось определить имя архива для %1</translation>
     </message>
     <message>
         <source>Confirm archiving</source>

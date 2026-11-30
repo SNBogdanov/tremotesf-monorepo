@@ -238,7 +238,7 @@ namespace tremotesf {
             showError(qApp->translate("tremotesf", "Failed to create update file: %1").arg(script.errorString()));
             return;
         }
-        script.write(R"(param([int]$AppPid, [string]$MsiPath, [string]$AppExe)
+        script.write(R"PS(param([int]$AppPid, [string]$MsiPath, [string]$AppExe)
 $log = Join-Path $env:TEMP 'tremotesf-update.log'
 while (Get-Process -Id $AppPid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 500 }
 try {
@@ -252,7 +252,7 @@ try {
     Start-Process -FilePath $AppExe
     Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue
 }
-)");
+)PS");
         script.close();
 
         const QStringList arguments{

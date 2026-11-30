@@ -24,6 +24,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
@@ -75,6 +76,51 @@ namespace tremotesf {
                 name.truncate(128);
             }
             return name;
+        }
+
+        /// Takes the first word of the torrent name - the part up to the first space or dot.
+        QString archiveNameFromTorrentName(const QString& torrentName) {
+            auto firstWord = torrentName;
+            qsizetype cut = -1;
+            for (const QChar separator : {QChar(u' '), QChar(u'.')}) {
+                const auto index = torrentName.indexOf(separator);
+                if (index >= 0 && (cut < 0 || index < cut)) {
+                    cut = index;
+                }
+            }
+            if (cut > 0) {
+                firstWord = torrentName.left(cut);
+            }
+            auto name = sanitizeArchiveName(firstWord);
+            if (name.isEmpty() || !isValidArchiveName(name)) {
+                name = sanitizeArchiveName(torrentName);
+            }
+            return isValidArchiveName(name) ? name : QString();
+        }
+
+        /// Shows a long list of messages in a scrollable view instead of a message box that grows
+        /// with every line.
+        void showScrollableMessage(QWidget* parent, const QString& title, const QString& intro, const QStringList& lines) {
+            QDialog dialog(parent);
+            dialog.setWindowTitle(title);
+
+            auto* layout = new QVBoxLayout(&dialog);
+            auto* introLabel = new QLabel(intro, &dialog);
+            introLabel->setWordWrap(true);
+            layout->addWidget(introLabel);
+
+            auto* view = new QPlainTextEdit(&dialog);
+            view->setReadOnly(true);
+            view->setPlainText(lines.join(u'\n'));
+            view->setMinimumSize(560, 220);
+            layout->addWidget(view, 1);
+
+            auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok, &dialog);
+            QObject::connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+            layout->addWidget(buttonBox);
+
+            dialog.resize(760, 420);
+            dialog.exec();
         }
     }
 
@@ -263,19 +309,16 @@ namespace tremotesf {
                 }
 
                 const int saved = response.arguments.value("saved"_L1).toInt();
-                QString errorsText;
+                QStringList errorsList;
                 const QJsonArray errors = response.arguments.value("errors"_L1).toArray();
                 for (const auto& errorValue : errors) {
                     const QJsonObject error = errorValue.toObject();
-                    if (!errorsText.isEmpty()) {
-                        errorsText += u'\n';
-                    }
-                    errorsText += QStringLiteral("#%1: %2")
-                                      .arg(error.value("id"_L1).toInt())
-                                      .arg(error.value("error"_L1).toString());
+                    errorsList.push_back(QStringLiteral("#%1: %2")
+                                             .arg(error.value("id"_L1).toInt())
+                                             .arg(error.value("error"_L1).toString()));
                 }
 
-                if (errorsText.isEmpty()) {
+                if (errorsList.isEmpty()) {
                     QMessageBox::information(
                         this,
                         windowTitle(),
@@ -285,19 +328,18 @@ namespace tremotesf {
                     );
                     accept();
                 } else {
-                    QMessageBox::warning(
+                    showScrollableMessage(
                         this,
                         windowTitle(),
                         //: %n is number of torrents, %1 is archive name
                         qApp->translate(
-                                "tremotesf",
-                                "Archived %n torrent(s) to archive \"%1\", but some entries failed:",
-                                nullptr,
-                                saved
+                            "tremotesf",
+                            "Archived %n torrent(s) to archive \"%1\", but some entries failed:",
+                            nullptr,
+                            saved
                         )
-                                .arg(archiveName)
-                            + u'\n'
-                            + errorsText
+                            .arg(archiveName),
+                        errorsList
                     );
                 }
             }
@@ -441,17 +483,68 @@ namespace tremotesf {
         updateUiEnabled(true);
 
         if (!mAnalysisErrors.isEmpty()) {
-            QMessageBox::warning(
-                this,
-                windowTitle(),
-                qApp->translate("tremotesf", "Whisparr could not determine archive names:")
-                    + QStringLiteral("\n")
-                    + mAnalysisErrors.join('\n')
-            );
-            return;
+            if (!askToUseTorrentNames()) {
+                return;
+            }
+            for (qsizetype i = 0; i < mArchiveNames.size(); ++i) {
+                if (!mArchiveNames[i].isEmpty()) {
+                    continue;
+                }
+                const auto* torrent = mTorrents[i].data();
+                const auto torrentName = torrent ? torrent->data().name : QString();
+                const auto name = archiveNameFromTorrentName(torrentName);
+                if (name.isEmpty()) {
+                    QMessageBox::warning(
+                        this,
+                        windowTitle(),
+                        qApp->translate("tremotesf", "Could not determine an archive name for %1").arg(torrentName)
+                    );
+                    return;
+                }
+                mArchiveNames[i] = name;
+            }
         }
 
         confirmAndSave(groupByArchive(mTorrents, mArchiveNames));
+    }
+
+    bool ArchiveSaveDialog::askToUseTorrentNames() {
+        QDialog dialog(this);
+        dialog.setWindowTitle(windowTitle());
+
+        auto* layout = new QVBoxLayout(&dialog);
+        auto* intro = new QLabel(
+            qApp->translate("tremotesf", "Whisparr could not determine archive names for some torrents:"),
+            &dialog
+        );
+        intro->setWordWrap(true);
+        layout->addWidget(intro);
+
+        auto* errorsView = new QPlainTextEdit(&dialog);
+        errorsView->setReadOnly(true);
+        errorsView->setPlainText(mAnalysisErrors.join(u'\n'));
+        errorsView->setMinimumSize(560, 200);
+        layout->addWidget(errorsView, 1);
+
+        auto* question = new QLabel(
+            qApp->translate(
+                "tremotesf",
+                "Use the first word of the torrent name (up to the first space or dot) as the archive name for these torrents?"
+            ),
+            &dialog
+        );
+        question->setWordWrap(true);
+        layout->addWidget(question);
+
+        auto* buttonBox = new QDialogButtonBox(&dialog);
+        buttonBox->addButton(qApp->translate("tremotesf", "Use torrent names"), QDialogButtonBox::AcceptRole);
+        buttonBox->addButton(QDialogButtonBox::Cancel);
+        QObject::connect(buttonBox, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+        QObject::connect(buttonBox, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+        layout->addWidget(buttonBox);
+
+        dialog.resize(760, 480);
+        return dialog.exec() == QDialog::Accepted;
     }
 
     void ArchiveSaveDialog::confirmAndSave(const QVector<QPair<QString, QVector<int>>>& groups) {
@@ -493,6 +586,7 @@ namespace tremotesf {
         QObject::connect(buttonBox, &QDialogButtonBox::rejected, &confirmation, &QDialog::reject);
         layout->addWidget(buttonBox);
 
+        confirmation.resize(860, 520);
         if (confirmation.exec() != QDialog::Accepted) {
             return;
         }
@@ -570,12 +664,11 @@ namespace tremotesf {
                             );
                             accept();
                         } else {
-                            QMessageBox::warning(
+                            showScrollableMessage(
                                 this,
                                 windowTitle(),
-                                qApp->translate("tremotesf", "Some entries failed to archive:")
-                                    + QStringLiteral("\n")
-                                    + state->errors.join('\n')
+                                qApp->translate("tremotesf", "Some entries failed to archive:"),
+                                state->errors
                             );
                         }
                     }
@@ -593,10 +686,11 @@ namespace tremotesf {
     }
 
     QString ArchiveSaveDialog::analysisTitle(const Torrent* torrent) const {
+        const auto& data = torrent->data();
         const auto& files = torrent->files();
         if (files.size() == 1) {
-            return QFileInfo(files.front().path).fileName();
+            return whisparr::preferredTitle(data.topicName, QFileInfo(files.front().path).fileName());
         }
-        return torrent->data().name;
+        return whisparr::preferredTitle(data.topicName, data.name);
     }
 }

@@ -93,4 +93,13 @@ Android-устройство: SM-N975F (`RF8N30P85JJ`), adb `adb-RF8N30P85JJ-gTx
 
 - Работать только в этом проекте; другие проекты — read-only.
 - Одна сборка одновременно; desktop и Android — строго последовательно.
+- **Сборки запускать с пониженным приоритетом**, чтобы компьютер оставался
+  отзывчивым: через обёртку
+  `_opencode_tmp\run-low.ps1 <путь к build.cmd>` (ставит `BelowNormal`,
+  дочерние процессы наследуют приоритет) и с ограниченным параллелизмом:
+  desktop — `cmake --build ... --parallel 6`, Android —
+  `--max-workers=4 --no-parallel`. Команда:
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File C:\Users\SERGEYBO\.config\opencode\bin\build-lock.ps1 run -Project tremotesf -Kind <desktop|android> -CommandLine 'powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\SERGEYBO\Documents\Projects\_opencode_tmp\run-low.ps1" "C:\Users\SERGEYBO\Documents\Projects\_opencode_tmp\tremotesf-msi-build.cmd" > "<лог>" 2>&1'
+  ```
 - Секреты, keystore, `_opencode_tmp`, `out/build`, `.opencode/` не коммитить.

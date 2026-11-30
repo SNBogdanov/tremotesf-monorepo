@@ -23,7 +23,7 @@
 #include <QNetworkRequest>
 #include <QProgressBar>
 #include <QPushButton>
-#include <QSet>
+#include <QHash>
 #include <QTableWidget>
 #include <QTimer>
 #include <QUrl>
@@ -45,20 +45,6 @@ namespace tremotesf {
             }
             return directory + QStringLiteral("/") + newFileName;
         }
-
-        QString appendNumberToFileName(const QString& path, int number) {
-            const QFileInfo info(path);
-            const auto directory = info.path();
-            const auto suffix = info.suffix();
-            auto name = info.completeBaseName() + u" (%1)"_s.arg(number);
-            if (!suffix.isEmpty()) {
-                name += QStringLiteral(".") + suffix;
-            }
-            if (directory.isEmpty() || directory == "."_L1) {
-                return name;
-            }
-            return directory + QStringLiteral("/") + name;
-        }
     }
 
     WhisparrRenameDialog::WhisparrRenameDialog(
@@ -70,7 +56,7 @@ namespace tremotesf {
           mApiKey(std::move(apiKey)),
           mNetwork(new QNetworkAccessManager(this)) {
         setWindowTitle(qApp->translate("tremotesf", "Whisparr: recognize and rename"));
-        resize(900, 500);
+        resize(1200, 650);
 
         auto* layout = new QVBoxLayout(this);
 
@@ -102,18 +88,27 @@ namespace tremotesf {
         for (int column = 0; column < mTable->columnCount(); ++column) {
             header->setSectionResizeMode(column, QHeaderView::Interactive);
         }
-        header->setMinimumSectionSize(80);
+        header->setMinimumSectionSize(120);
+        // Long scene names must stay readable: elide in the middle so that the beginning and the
+        // file extension remain visible, and show the full text in tooltips.
+        mTable->setTextElideMode(Qt::ElideMiddle);
+        mTable->setWordWrap(false);
         const auto headerState = multipleTorrents ? Settings::instance()->get_whisparrRenameDialogMultiHeaderState()
                                                   : Settings::instance()->get_whisparrRenameDialogHeaderState();
         if (!headerState.isEmpty()) {
             header->restoreState(headerState);
+            for (int column = 0; column < mTable->columnCount(); ++column) {
+                if (mTable->columnWidth(column) < header->minimumSectionSize()) {
+                    mTable->setColumnWidth(column, header->minimumSectionSize());
+                }
+            }
         } else if (multipleTorrents) {
-            mTable->setColumnWidth(0, 260);
-            mTable->setColumnWidth(1, 420);
-            mTable->setColumnWidth(2, 420);
+            mTable->setColumnWidth(0, 300);
+            mTable->setColumnWidth(1, 560);
+            mTable->setColumnWidth(2, 560);
         } else {
-            mTable->setColumnWidth(0, 450);
-            mTable->setColumnWidth(1, 450);
+            mTable->setColumnWidth(0, 620);
+            mTable->setColumnWidth(1, 620);
         }
         mTable->verticalHeader()->setVisible(false);
         mTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -141,10 +136,16 @@ namespace tremotesf {
         for (int i = 0; i < mEntries.size(); ++i) {
             const auto& entry = mEntries[i];
             if (multipleTorrents) {
-                mTable->setItem(i, 0, new QTableWidgetItem(entry.torrentName));
-                mTable->setItem(i, 1, new QTableWidgetItem(QFileInfo(entry.oldPath).fileName()));
+                auto* torrentItem = new QTableWidgetItem(entry.torrentName);
+                torrentItem->setToolTip(entry.torrentName);
+                mTable->setItem(i, 0, torrentItem);
+                auto* fileItem = new QTableWidgetItem(QFileInfo(entry.oldPath).fileName());
+                fileItem->setToolTip(entry.oldPath);
+                mTable->setItem(i, 1, fileItem);
             } else {
-                mTable->setItem(i, 0, new QTableWidgetItem(QFileInfo(entry.oldPath).fileName()));
+                auto* fileItem = new QTableWidgetItem(QFileInfo(entry.oldPath).fileName());
+                fileItem->setToolTip(entry.oldPath);
+                mTable->setItem(i, 0, fileItem);
             }
             mTable->setItem(i, mNewNameColumn, new QTableWidgetItem(QStringLiteral("...")));
             updateTableRow(i);
@@ -279,25 +280,24 @@ namespace tremotesf {
     }
 
     void WhisparrRenameDialog::finishParsing() {
-        QSet<QString> usedPaths{};
+        // When two files resolve to the same name, Whisparr recognized them as the same scene and
+        // one of them is necessarily wrong. Renaming would then produce a collision (or a made-up
+        // "name (2).mkv"), so such files keep their original names.
+        QHash<QString, int> targetCounts{};
         for (const auto& entry : mEntries) {
-            if (!entry.changed) {
-                usedPaths.insert((entry.parsed ? entry.targetFullPath() : entry.fullPath).toLower());
-            }
+            const auto target =
+                (entry.parsed && entry.changed ? entry.targetFullPath() : entry.fullPath).toLower();
+            ++targetCounts[target];
         }
         for (auto& entry : mEntries) {
             if (!entry.changed) {
                 continue;
             }
-            const auto original = entry.newPath;
-            auto candidate = original;
-            int counter = 1;
-            while (usedPaths.contains(entry.targetFullPath().toLower())) {
-                ++counter;
-                candidate = appendNumberToFileName(original, counter);
-                entry.newPath = candidate;
+            if (targetCounts.value(entry.targetFullPath().toLower()) > 1) {
+                entry.changed = false;
+                entry.newPath = entry.oldPath;
+                entry.error = qApp->translate("tremotesf", "Another file would get the same name, not renamed");
             }
-            usedPaths.insert(entry.targetFullPath().toLower());
         }
 
         for (int i = 0; i < mEntries.size(); ++i) {
@@ -332,19 +332,19 @@ namespace tremotesf {
         auto font = nameItem->font();
         font.setBold(false);
         font.setItalic(false);
-        if (entry.changed) {
+        if (!entry.error.isEmpty()) {
+            nameItem->setText(entry.error);
+            font.setItalic(true);
+        } else if (entry.changed) {
             nameItem->setText(QFileInfo(entry.newPath).fileName());
             font.setBold(true);
         } else if (entry.parsed) {
             nameItem->setText(QFileInfo(entry.newPath).fileName());
-        } else if (!entry.error.isEmpty()) {
-            nameItem->setText(entry.error);
-            font.setItalic(true);
         } else {
             nameItem->setText(QStringLiteral("..."));
         }
         nameItem->setFont(font);
-        nameItem->setToolTip(entry.error);
+        nameItem->setToolTip(entry.error.isEmpty() ? entry.newPath : entry.error);
     }
 
     void WhisparrRenameDialog::updateStatus() {
@@ -355,7 +355,15 @@ namespace tremotesf {
     }
 
     QUrl WhisparrRenameDialog::parseUrl(const Entry& entry) const {
-        return whisparr::parseUrl(mBaseUrl, QFileInfo(entry.oldPath).fileName(), entry.fullPath);
+        const auto fileName = QFileInfo(entry.oldPath).fileName();
+        // A single file is the whole torrent, so the topic name describes it better. For a
+        // multi-file torrent the topic names the pack, not an individual episode, so the file name
+        // is kept there.
+        const auto* torrent = entry.torrent.data();
+        const auto title = (torrent && torrent->files().size() == 1)
+                               ? whisparr::preferredTitle(torrent->data().topicName, fileName)
+                               : fileName;
+        return whisparr::parseUrl(mBaseUrl, title, entry.fullPath);
     }
 
     void WhisparrRenameDialog::accept() {
