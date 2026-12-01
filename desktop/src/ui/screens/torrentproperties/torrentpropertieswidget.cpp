@@ -369,13 +369,30 @@ namespace tremotesf {
                 errorLabel->setText(mTorrent->data().errorString);
 
                 totalSizeLabel->setText(formatutils::formatByteSize(mTorrent->data().totalSize));
-                wantedSizeLabel->setText(formatutils::formatByteSize(mTorrent->data().sizeWhenDone));
+                // Prefer the server's own wanted sizes. Without them, sizeWhenDone cannot be used
+                // for the wanted size: it is the size the torrent will have once the download
+                // finishes and includes the bytes already downloaded for unwanted files, so the
+                // wanted files are summed instead while their list is loaded.
+                const auto& torrentData = mTorrent->data();
+                const auto& files = mTorrent->files();
+                qint64 wantedFilesSize = 0;
                 qint64 completedFilesSize = 0;
-                for (const auto& file : mTorrent->files()) {
-                    if (file.wanted && file.size > 0 && file.completedSize >= file.size) {
-                        completedFilesSize += file.size;
+                if (mRpc->serverSettings()->data().hasForkFeature("wanted_sizes/v1"_L1)) {
+                    wantedFilesSize = torrentData.wantedSize;
+                    completedFilesSize = torrentData.wantedCompletedSize;
+                } else if (!files.empty()) {
+                    for (const auto& file : files) {
+                        if (file.wanted) {
+                            wantedFilesSize += file.size;
+                            if (file.size > 0 && file.completedSize >= file.size) {
+                                completedFilesSize += file.size;
+                            }
+                        }
                     }
+                } else {
+                    wantedFilesSize = torrentData.sizeWhenDone;
                 }
+                wantedSizeLabel->setText(formatutils::formatByteSize(wantedFilesSize));
                 completedSizeLabel->setText(formatutils::formatByteSize(completedFilesSize));
                 locationLabel->setText(
                     toNativeSeparators(mTorrent->data().downloadDirectory, mRpc->serverSettings()->data().pathOs)

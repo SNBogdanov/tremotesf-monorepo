@@ -184,6 +184,13 @@ private fun TorrentPropertiesScreen(
             null
         }
     }
+    val wantedFilesSize = remember(filesTreeStateValue, filesTreeItems) {
+        if (filesTreeStateValue is TorrentPropertiesScreenViewModel.FilesTreeState.Loaded) {
+            filesTree.getWantedFilesSize()
+        } else {
+            null
+        }
+    }
 
     val navigateToLabelsEditDialog = {
         val torrentDetails = (torrentDetails.value as? RpcRequestState.Loaded)?.response
@@ -294,6 +301,7 @@ private fun TorrentPropertiesScreen(
                             innerPadding = innerPadding,
                             torrentDetails = torrentDetails,
                             completedFilesSize = completedFilesSize,
+                            wantedFilesSize = wantedFilesSize,
                             shouldShowLabels = shouldShowLabels,
                             navigateToLabelsEditDialog = navigateToLabelsEditDialog
                         )

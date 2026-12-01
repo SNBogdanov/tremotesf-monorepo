@@ -23,6 +23,19 @@ namespace tremotesf {
     TorrentsModel::TorrentsModel(Rpc* rpc, QObject* parent) : QAbstractTableModel(parent), mRpc(nullptr) {
         setRpc(rpc);
 
+        mWantedSizeTimer = std::make_unique<QTimer>();
+        mWantedSizeTimer->setSingleShot(true);
+        mWantedSizeTimer->setInterval(200);
+        QObject::connect(mWantedSizeTimer.get(), &QTimer::timeout, this, [this] {
+            if (mPendingWantedSizeRequests.isEmpty() || !mRpc) {
+                mPendingWantedSizeRequests.clear();
+                return;
+            }
+            std::vector<int> ids(mPendingWantedSizeRequests.cbegin(), mPendingWantedSizeRequests.cend());
+            mPendingWantedSizeRequests.clear();
+            mRpc->getTorrentsWantedFilesSize(ids);
+        });
+
         const auto settings = Settings::instance();
         mUseRelativeTime = settings->get_displayRelativeTime();
         QObject::connect(settings, &Settings::displayRelativeTimeChanged, this, [this, settings] {
@@ -164,8 +177,24 @@ namespace tremotesf {
                 return formatutils::formatProgress(torrent->data().percentDone);
             case Column::Id:
                 return torrent->data().id;
-            case Column::WantedSize:
-                return formatutils::formatByteSize(torrent->data().sizeWhenDone);
+            case Column::WantedSize: {
+                const auto& torrentData = torrent->data();
+                if (mRpc->serverSettings()->data().hasForkFeature(QLatin1String("wanted_sizes/v1"))) {
+                    return formatutils::formatByteSize(torrentData.wantedSize);
+                }
+                // Without the server field the size has to be computed from the file list, which
+                // is requested only for the rows that are actually shown.
+                scheduleWantedFilesSizeRequest(
+                    torrentData.id,
+                    torrentData.sizeWhenDone,
+                    torrentData.leftUntilDone,
+                    torrentData.wantedFilesSizeGeneration
+                );
+                if (!torrentData.wantedFilesSizeKnown) {
+                    return QStringLiteral("—");
+                }
+                return formatutils::formatByteSize(torrentData.wantedFilesSize);
+            }
             case Column::Status: {
                 switch (torrent->data().status) {
                 case TorrentData::Status::Paused:
@@ -352,7 +381,11 @@ namespace tremotesf {
             case Column::Id:
                 return torrent->data().id;
             case Column::WantedSize:
-                return torrent->data().sizeWhenDone;
+                if (mRpc->serverSettings()->data().hasForkFeature(QLatin1String("wanted_sizes/v1"))) {
+                    return torrent->data().wantedSize;
+                }
+                return torrent->data().wantedFilesSizeKnown ? torrent->data().wantedFilesSize
+                                                            : torrent->data().sizeWhenDone;
             default:
                 return data(index, Qt::DisplayRole);
             }
@@ -458,6 +491,21 @@ namespace tremotesf {
 
     int TorrentsModel::rowCount(const QModelIndex&) const { return mRpc->torrentsCount(); }
 
+    void TorrentsModel::scheduleWantedFilesSizeRequest(
+        int torrentId, qint64 sizeWhenDone, qint64 leftUntilDone, quint64 generation
+    ) const {
+        const std::tuple<qint64, qint64, quint64> signature{sizeWhenDone, leftUntilDone, generation};
+        const auto stored = mRequestedWantedSizeSignatures.constFind(torrentId);
+        if (stored != mRequestedWantedSizeSignatures.cend() && *stored == signature) {
+            return;
+        }
+        mRequestedWantedSizeSignatures.insert(torrentId, signature);
+        mPendingWantedSizeRequests.insert(torrentId);
+        if (mWantedSizeTimer && !mWantedSizeTimer->isActive()) {
+            mWantedSizeTimer->start();
+        }
+    }
+
     Rpc* TorrentsModel::rpc() const { return mRpc; }
 
     void TorrentsModel::setRpc(Rpc* rpc) {
@@ -466,7 +514,17 @@ namespace tremotesf {
                 QObject::disconnect(oldRpc, nullptr, this, nullptr);
             }
             mRpc = rpc;
+            mRequestedWantedSizeSignatures.clear();
+            mPendingWantedSizeRequests.clear();
             if (rpc) {
+                QObject::connect(rpc, &Rpc::wantedFilesSizesUpdated, this, [this] {
+                    if (rowCount() > 0) {
+                        emit dataChanged(
+                            index(0, static_cast<int>(Column::WantedSize)),
+                            index(rowCount() - 1, static_cast<int>(Column::WantedSize))
+                        );
+                    }
+                });
                 QObject::connect(rpc, &Rpc::onAboutToAddTorrents, this, [=, this](size_t count) {
                     const auto first = mRpc->torrentsCount();
                     beginInsertRows({}, first, first + static_cast<int>(count) - 1);

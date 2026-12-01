@@ -537,6 +537,9 @@ namespace tremotesf {
         QAction* mStartTorrentAction{};
         QAction* mStartTorrentNowAction{};
         QAction* mPauseTorrentAction{};
+        QAction* mStartAllTorrentsAction{};
+        QAction* mPauseAllTorrentsAction{};
+        QAction* mSetLocationAction{};
         QAction* mRemoveTorrentAction{};
         QAction* mMoveTorrentUpAction{};
         QAction* mMoveTorrentDownAction{};
@@ -816,6 +819,32 @@ namespace tremotesf {
                 ));
             });
 
+            mStartTorrentAction->setShortcut(QKeySequence(QKeyCombination(Qt::Key_F3)));
+            mPauseTorrentAction->setShortcut(QKeySequence(QKeyCombination(Qt::Key_F4)));
+
+            mStartAllTorrentsAction = mTorrentMenu->addAction(
+                QIcon::fromTheme("media-playback-start"_L1),
+                //: Torrent's context menu item that starts every torrent on the server
+                qApp->translate("tremotesf", "Start All")
+            );
+            mStartAllTorrentsAction->setShortcut(QKeySequence(QKeyCombination(Qt::ControlModifier, Qt::Key_F3)));
+            QObject::connect(mStartAllTorrentsAction, &QAction::triggered, this, [this] {
+                mViewModel.rpc()->startAllTorrents();
+            });
+
+            mPauseAllTorrentsAction = mTorrentMenu->addAction(
+                QIcon::fromTheme("media-playback-pause"_L1),
+                //: Torrent's context menu item that stops every torrent on the server
+                qApp->translate("tremotesf", "Stop All")
+            );
+            mPauseAllTorrentsAction->setShortcut(QKeySequence(QKeyCombination(Qt::ControlModifier, Qt::Key_F4)));
+            QObject::connect(mPauseAllTorrentsAction, &QAction::triggered, this, [this] {
+                mViewModel.rpc()->pauseAllTorrents();
+            });
+
+            mConnectionDependentActions.push_back(mStartAllTorrentsAction);
+            mConnectionDependentActions.push_back(mPauseAllTorrentsAction);
+
             mTorrentMenu->addSeparator();
 
             const auto* const copyMagnetLinkAction = mTorrentMenu->addAction(
@@ -958,11 +987,12 @@ namespace tremotesf {
                 removeSelectedTorrents(true);
             });
 
-            const auto* const setLocationAction = mTorrentMenu->addAction(
+            auto* const setLocationAction = mTorrentMenu->addAction(
                 QIcon::fromTheme("mark-location"_L1),
                 //: Torrent's context menu item
                 qApp->translate("tremotesf", "Set &Location")
             );
+            setLocationAction->setShortcut(QKeySequence(QKeyCombination(Qt::Key_F6)));
             QObject::connect(setLocationAction, &QAction::triggered, this, [this] {
                 if (mTorrentsView.selectionModel()->hasSelection()) {
                     QModelIndexList indexes(
@@ -1430,10 +1460,16 @@ namespace tremotesf {
             );
 
             const auto actions = mTorrentMenu->actions();
+            // These work without a selection: they apply to every torrent on the server.
+            const auto isAlwaysEnabled = [this](QAction* action) {
+                return action == mStartAllTorrentsAction || action == mPauseAllTorrentsAction;
+            };
 
             if (!mTorrentsView.selectionModel()->hasSelection()) {
                 for (QAction* action : actions) {
-                    action->setEnabled(false);
+                    if (!isAlwaysEnabled(action)) {
+                        action->setEnabled(false);
+                    }
                 }
                 mMoveTorrentUpAction->setEnabled(false);
                 mMoveTorrentDownAction->setEnabled(false);
@@ -1441,7 +1477,9 @@ namespace tremotesf {
             }
 
             for (QAction* action : actions) {
-                action->setEnabled(true);
+                if (!isAlwaysEnabled(action)) {
+                    action->setEnabled(true);
+                }
             }
             mMoveTorrentUpAction->setEnabled(true);
             mMoveTorrentDownAction->setEnabled(true);

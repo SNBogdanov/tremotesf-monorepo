@@ -120,7 +120,6 @@ dependencies {
     implementation(libs.serialization.json.okio)
     implementation(libs.lazycolumnscrollbar)
 
-    debugImplementation(libs.leakcanary)
     debugImplementation(libs.androidx.compose.uiTooling)
 
     testImplementation(libs.junit)

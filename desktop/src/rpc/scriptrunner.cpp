@@ -285,7 +285,7 @@ namespace tremotesf {
                 warning().log("Script '{}' combines system context with other contexts", id);
                 return std::nullopt;
             }
-            script.contexts.reserve(contexts.size());
+            script.contexts.reserve(static_cast<qsizetype>(contexts.size()));
             for (const auto context : contexts) {
                 script.contexts.push_back(context);
             }

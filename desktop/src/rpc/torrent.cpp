@@ -79,6 +79,8 @@ namespace tremotesf {
         TopicName,
         TopicUrl,
         MetadataOnly,
+        WantedSize,
+        WantedCompletedSize,
 
         Count
     };
@@ -110,6 +112,10 @@ namespace tremotesf {
                 return "leftUntilDone"_L1;
             case TorrentData::UpdateKey::SizeWhenDone:
                 return "sizeWhenDone"_L1;
+            case TorrentData::UpdateKey::WantedSize:
+                return "wanted_size"_L1;
+            case TorrentData::UpdateKey::WantedCompletedSize:
+                return "wanted_completed_size"_L1;
             case TorrentData::UpdateKey::PercentDone:
                 return "percentDone"_L1;
             case TorrentData::UpdateKey::RecheckProgress:
@@ -339,6 +345,12 @@ namespace tremotesf {
             return;
         case TorrentData::UpdateKey::SizeWhenDone:
             setChanged(sizeWhenDone, value.toInteger(), changed);
+            return;
+        case TorrentData::UpdateKey::WantedSize:
+            setChanged(wantedSize, value.toInteger(), changed);
+            return;
+        case TorrentData::UpdateKey::WantedCompletedSize:
+            setChanged(wantedCompletedSize, value.toInteger(), changed);
             return;
         case TorrentData::UpdateKey::PercentDone:
             setChanged(percentDone, value.toDouble(), changed);
@@ -572,6 +584,10 @@ namespace tremotesf {
             }
             if (key == TorrentData::UpdateKey::MetadataOnly
                 && !serverSettings->data().hasForkFeature("metadata_only/v1"_L1)) {
+                continue;
+            }
+            if ((key == TorrentData::UpdateKey::WantedSize || key == TorrentData::UpdateKey::WantedCompletedSize)
+                && !serverSettings->data().hasForkFeature("wanted_sizes/v1"_L1)) {
                 continue;
             }
             fields.push_back(updateKeyString(key));
@@ -808,6 +824,8 @@ namespace tremotesf {
     }
 
     void Torrent::setFilesWanted(std::span<const int> fileIds, bool wanted) {
+        // The wanted files size changes; let it be requested again instead of showing a stale value.
+        invalidateWantedFilesSize();
         mRpc->setTorrentProperty(mData.id, wanted ? wantedFilesKey : unwantedFilesKey, toJsonArray(fileIds));
     }
 
@@ -893,7 +911,33 @@ namespace tremotesf {
         }
 
         emit filesUpdated(changed);
+
+        if (!mFiles.empty()) {
+            updateWantedFilesSize(torrentMap);
+        } else {
+            mData.wantedFilesSizeKnown = false;
+        }
     }
+
+    void Torrent::updateWantedFilesSize(const QJsonObject& torrentMap) {
+        const QJsonArray files = torrentMap.value("files"_L1).toArray();
+        const QJsonArray fileStats = torrentMap.value("fileStats"_L1).toArray();
+        if (files.isEmpty() || files.size() != fileStats.size()) {
+            return;
+        }
+        qint64 wantedFilesSize = 0;
+        for (QJsonArray::size_type i = 0, max = files.size(); i < max; ++i) {
+            if (fileStats[i].toObject().value("wanted"_L1).toBool()) {
+                wantedFilesSize += files[i].toObject().value("length"_L1).toInteger();
+            }
+        }
+        mData.wantedFilesSize = wantedFilesSize;
+        mData.wantedFilesSizeKnown = true;
+        mData.wantedFilesSizeForSizeWhenDone = mData.sizeWhenDone;
+        mData.wantedFilesSizeForLeftUntilDone = mData.leftUntilDone;
+    }
+
+    void Torrent::invalidateWantedFilesSize() { ++mData.wantedFilesSizeGeneration; }
 
     namespace {
         struct NewPeer {

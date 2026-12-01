@@ -285,6 +285,12 @@ else ()
     target_link_libraries(tremotesf_objects PUBLIC PkgConfig::libpsl)
 endif ()
 
+# AutoMoc scans sources textually, so it still sees the "#include "desktoputils.moc"" when the class
+# that needs it is compiled out. That class exists only in the FreeDesktop build.
+if (NOT UNIX OR NOT TREMOTESF_UNIX_FREEDESKTOP)
+    set_source_files_properties(desktoputils.cpp PROPERTIES SKIP_AUTOMOC ON)
+endif()
+
 if (UNIX)
     target_sources(
         tremotesf_objects

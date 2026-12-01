@@ -27,6 +27,7 @@ namespace tremotesf {
         struct Item {
             TorrentsProxyModel::StatusFilter filter;
             int torrents;
+            qint64 wantedSize;
         };
 
     protected:

@@ -80,6 +80,22 @@ namespace tremotesf {
         qint64 leftUntilDone{};
         qint64 sizeWhenDone{};
 
+        /// Server-side wanted files size. Available only when the server has the
+        /// "wanted_sizes/v1" fork feature.
+        qint64 wantedSize{};
+        qint64 wantedCompletedSize{};
+
+        // Sum of the wanted files' sizes. The server does not expose it directly: its sizeWhenDone
+        // also counts the bytes already downloaded for unwanted files. The value is computed from
+        // the torrent's file list and cached until that list or the wanted flags change.
+        qint64 wantedFilesSize{};
+        bool wantedFilesSizeKnown{};
+        qint64 wantedFilesSizeForSizeWhenDone{};
+        qint64 wantedFilesSizeForLeftUntilDone{};
+        // Bumped when something outside the size fields may have changed the file set (a script
+        // run, a wanted change from the files tree), so the cached value is requested again.
+        quint64 wantedFilesSizeGeneration{};
+
         double percentDone{};
         double recheckProgress{};
         int eta{};
@@ -218,6 +234,12 @@ namespace tremotesf {
         update(std::span<const std::optional<TorrentData::UpdateKey>> keys, const QJsonArray& values);
         void updateFiles(const QJsonObject& torrentMap);
         void updatePeers(const QJsonObject& torrentMap);
+
+        /// Recomputes the cached wanted files size from a torrent-get response that contains
+        /// "files" and "fileStats", without keeping the file list itself.
+        void updateWantedFilesSize(const QJsonObject& torrentMap);
+        /// Drops the cached wanted files size so that it is requested again.
+        void invalidateWantedFilesSize();
 
     private:
         Rpc* mRpc{};

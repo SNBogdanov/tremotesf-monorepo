@@ -19,6 +19,16 @@ class TremotesfApplication : Application() {
         Timber.i("onCreate() called")
         instance = this
         super.onCreate()
+        // Debug builds used to include LeakCanary, which registered a dynamic launcher shortcut and
+        // a notification channel. The library is gone now, but those leftovers survive app updates,
+        // so they are cleared here. This app itself declares no dynamic shortcuts or channels with
+        // that id, so this only removes stale entries.
+        runCatching {
+            getSystemService(android.content.pm.ShortcutManager::class.java)?.removeAllDynamicShortcuts()
+        }.onFailure { Timber.w(it, "Failed to clear dynamic shortcuts") }
+        runCatching {
+            getSystemService(android.app.NotificationManager::class.java)?.deleteNotificationChannel("leakcanary")
+        }.onFailure { Timber.w(it, "Failed to delete LeakCanary notification channel") }
         Timber.i("onCreate() returned")
     }
 }

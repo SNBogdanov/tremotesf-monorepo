@@ -888,8 +888,8 @@ namespace tremotesf {
     }
 
     QString ArchiveManagerDialog::currentArchive() const {
-        const QVariant data = mArchiveComboBox->currentData();
-        return data.isValid() ? data.toString() : "all"_L1;
+        const QVariant archiveData = mArchiveComboBox->currentData();
+        return archiveData.isValid() ? archiveData.toString() : "all"_L1;
     }
 
     QList<QPair<QString, QString>> ArchiveManagerDialog::selectedEntries() const {
@@ -904,12 +904,12 @@ namespace tremotesf {
             if (!item) {
                 continue;
             }
-            const QString data = item->data(Qt::UserRole).toString();
-            const int separator = data.indexOf(u'\t');
+            const QString entryData = item->data(Qt::UserRole).toString();
+            const int separator = entryData.indexOf(u'\t');
             if (separator < 0) {
                 continue;
             }
-            entries.append({data.left(separator), data.mid(separator + 1)});
+            entries.append({entryData.left(separator), entryData.mid(separator + 1)});
         }
         return entries;
     }

@@ -30,12 +30,16 @@ import kotlin.time.Duration
 /**
  * @throws RpcRequestError
  */
-suspend fun RpcClient.getTorrentDetails(hashString: String): TorrentDetails =
-    performRequest<SingleTorrentResponseArguments<TorrentDetails>, _>(
+suspend fun RpcClient.getTorrentDetails(hashString: String): TorrentDetails {
+    val fields = TorrentDetails.serializer().descriptor.elementNames.toList().filter { field ->
+        field != "wanted_size" && field != "wanted_completed_size" || serverCapabilities?.supportsWantedSizes == true
+    }
+    return performRequest<SingleTorrentResponseArguments<TorrentDetails>, _>(
         RpcMethod.TorrentGet,
-        SingleTorrentRequestArguments(hashString, TorrentDetails.serializer().descriptor.elementNames.toList()),
+        SingleTorrentRequestArguments(hashString, fields),
         "getTorrentDetails"
     ).getSingleTorrent()
+}
 
 @Immutable
 @Serializable
@@ -62,6 +66,10 @@ data class TorrentDetails(
     val totalSize: FileSize,
     @SerialName("sizeWhenDone")
     val sizeWhenDone: FileSize,
+    @SerialName("wanted_size")
+    val wantedSize: FileSize? = null,
+    @SerialName("wanted_completed_size")
+    val wantedCompletedSize: FileSize? = null,
     @SerialName("haveValid")
     val completedSize: FileSize,
     @SerialName("uploadedEver")

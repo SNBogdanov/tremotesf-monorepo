@@ -686,11 +686,11 @@ namespace tremotesf {
     }
 
     QString ArchiveSaveDialog::analysisTitle(const Torrent* torrent) const {
-        const auto& data = torrent->data();
+        const auto& torrentData = torrent->data();
         const auto& files = torrent->files();
         if (files.size() == 1) {
-            return whisparr::preferredTitle(data.topicName, QFileInfo(files.front().path).fileName());
+            return whisparr::preferredTitle(torrentData.topicName, QFileInfo(files.front().path).fileName());
         }
-        return whisparr::preferredTitle(data.topicName, data.name);
+        return whisparr::preferredTitle(torrentData.topicName, torrentData.name);
     }
 }

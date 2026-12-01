@@ -872,6 +872,21 @@ Trackers list column title</extracomment>
         <translation>Запус&amp;тить сейчас</translation>
     </message>
     <message>
+        <source>Start All</source>
+        <extracomment>Torrent&apos;s context menu item that starts every torrent on the server</extracomment>
+        <translation>Запустить все</translation>
+    </message>
+    <message>
+        <source>Stop All</source>
+        <extracomment>Torrent&apos;s context menu item that stops every torrent on the server</extracomment>
+        <translation>Остановить все</translation>
+    </message>
+    <message>
+        <source>Wanted files size: %1</source>
+        <extracomment>Filter tooltip. %1 is the total size of the wanted files of the filtered torrents</extracomment>
+        <translation>Размер нужных файлов: %1</translation>
+    </message>
+    <message>
         <source>Copy &amp;Magnet Link</source>
         <extracomment>Torrent&apos;s context menu item</extracomment>
         <translation>&amp;Копировать magnet-ссылку</translation>

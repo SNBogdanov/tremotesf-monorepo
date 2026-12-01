@@ -617,13 +617,28 @@ private fun BoxScope.SelectionPanel(
             // https://issuetracker.google.com/issues/428740551
             .navigationBarsPadding()
     ) {
+        val singleSelectedTorrent: Torrent? by remember {
+            derivedStateOf {
+                if (selectionState.selectedCount != 1) {
+                    null
+                } else {
+                    selectionState.selectedKeys.firstOrNull()?.let { id -> torrents.value.find { it.id == id } }
+                }
+            }
+        }
         val enableStart: Boolean by remember {
             derivedStateOf {
-                selectionState.selectedCount > 1 ||
-                        selectionState.selectedKeys
-                            .firstOrNull()
-                            ?.let { id -> torrents.value.find { it.id == id } }
-                            ?.status == TorrentStatus.Paused
+                selectionState.selectedCount > 1 || singleSelectedTorrent?.status == TorrentStatus.Paused
+            }
+        }
+        // "Start now" also applies to a queued torrent: that is what takes it out of the queue.
+        val enableStartNow: Boolean by remember {
+            derivedStateOf {
+                val status = singleSelectedTorrent?.status
+                selectionState.selectedCount > 1
+                        || status == TorrentStatus.Paused
+                        || status == TorrentStatus.QueuedForDownloading
+                        || status == TorrentStatus.QueuedForSeeding
             }
         }
         val enablePause: Boolean by remember {
@@ -657,7 +672,7 @@ private fun BoxScope.SelectionPanel(
         TremotesfIconButtonWithTooltipAndMenu(Icons.Filled.MoreVert, R.string.more_options) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.start_now)) },
-                enabled = enableStart,
+                enabled = enableStartNow,
                 onClick = {
                     torrentsOperations.startNow(selectionState.selectedKeys)
                     dismiss()

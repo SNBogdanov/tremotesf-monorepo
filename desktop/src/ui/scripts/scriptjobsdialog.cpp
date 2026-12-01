@@ -18,6 +18,7 @@
 #include <QScrollBar>
 #include <QShowEvent>
 #include <QSplitter>
+#include <QString>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextEdit>
@@ -235,6 +236,9 @@ namespace tremotesf {
             mStatusLabel->clear();
             mStdoutText->clear();
             mStderrText->clear();
+            mShownJobId.clear();
+            mShownStdout.clear();
+            mShownStderr.clear();
             mCancelButton->setEnabled(false);
             return;
         }
@@ -256,10 +260,30 @@ namespace tremotesf {
         if (job->stderrTruncated) {
             stderrText += u"\n\n"_s + qApp->translate("tremotesf", "[output truncated]");
         }
-        mStdoutText->setHtml(scripts::ansiToHtml(stdoutText));
-        mStderrText->setHtml(scripts::ansiToHtml(stderrText));
-        mStdoutText->verticalScrollBar()->setValue(mStdoutText->verticalScrollBar()->maximum());
-        mStderrText->verticalScrollBar()->setValue(mStderrText->verticalScrollBar()->maximum());
+        // The manager refreshes jobs periodically, so this runs even when the output did not
+        // change. Re-rendering resets the scroll position, and jumping to the bottom on every
+        // refresh makes reading earlier output impossible, so only render changed output and only
+        // follow it when the view was already at the bottom.
+        const bool jobChanged = (jobId != mShownJobId);
+        if (jobChanged) {
+            mShownJobId = jobId;
+            mShownStdout.clear();
+            mShownStderr.clear();
+        }
+        const auto applyOutput = [&](QTextEdit* edit, const QString& text, QString& shown) {
+            if (!jobChanged && text == shown) {
+                return;
+            }
+            auto* scrollBar = edit->verticalScrollBar();
+            const bool followOutput = jobChanged || scrollBar->value() >= scrollBar->maximum();
+            shown = text;
+            edit->setHtml(scripts::ansiToHtml(text));
+            if (followOutput) {
+                edit->verticalScrollBar()->setValue(edit->verticalScrollBar()->maximum());
+            }
+        };
+        applyOutput(mStdoutText, stdoutText, mShownStdout);
+        applyOutput(mStderrText, stderrText, mShownStderr);
         mCancelButton->setEnabled(job->isActive());
     }
 

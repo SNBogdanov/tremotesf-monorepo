@@ -299,12 +299,12 @@ QPixmap RecoloringSvgIconEngine::scaledPixmap(const QSize &size, QIcon::Mode mod
         const auto key = d->hashKey(mode, state);
         auto it = d->addedPixmaps.constFind(key);
         while (it != d->addedPixmaps.end() && it.key() == key) {
-            const auto &pm = it.value();
-            if (!pm.isNull()) {
+            const auto &candidatePixmap = it.value();
+            if (!candidatePixmap.isNull()) {
                 // we don't care about dpr here - don't use RecoloringSvgIconEngine when
                 // there are a lot of raster images are to handle.
-                if (pm.size() == realSize)
-                    return pm;
+                if (candidatePixmap.size() == realSize)
+                    return candidatePixmap;
             }
             ++it;
         }

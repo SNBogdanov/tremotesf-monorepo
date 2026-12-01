@@ -177,6 +177,8 @@ namespace tremotesf {
         void startTorrents(std::span<const int> ids);
         void startTorrentsNow(std::span<const int> ids);
         void pauseTorrents(std::span<const int> ids);
+        void startAllTorrents();
+        void pauseAllTorrents();
         void removeTorrents(std::span<const int> ids, bool deleteFiles);
         void checkTorrents(std::span<const int> ids);
         void moveTorrentsToTop(std::span<const int> ids);
@@ -193,6 +195,7 @@ namespace tremotesf {
         void setTorrentsLocation(std::span<const int> ids, QString location, bool moveFiles);
         void setTorrentsLabels(std::span<const int> ids, std::span<const QString> labels);
         void getTorrentFiles(int torrentId);
+        void getTorrentsWantedFilesSize(std::span<const int> ids);
         void getTorrentPeers(int torrentId);
 
         void renameTorrentFile(int torrentId, QString filePath, QString newName);
@@ -222,6 +225,7 @@ namespace tremotesf {
         void emitSignalsOnConnectionStateChanged(ConnectionState oldConnectionState);
 
         Coroutine<> postRequest(QLatin1String method, QJsonObject arguments, bool updateIfSuccessful = true);
+        Coroutine<> getTorrentsWantedFilesSizeImpl(QJsonArray ids);
         Coroutine<> setSessionPropertiesAndRefreshServerSettings(QJsonObject properties);
 
         Coroutine<> addTorrentFileImpl(
@@ -324,7 +328,8 @@ namespace tremotesf {
         void onAddedTorrents(size_t count);
 
         void torrentsUpdated();
-
+        /// Emitted after the cached wanted files sizes of some torrents were refreshed.
+        void wantedFilesSizesUpdated();
         void torrentAdded(tremotesf::Torrent* torrent);
         void torrentFinished(tremotesf::Torrent* torrent);
 

@@ -289,5 +289,3 @@ namespace tremotesf {
         mIcon.paint(&painter, contentsRect());
     }
 }
-
-#include "mainwindowstatusbar.moc"

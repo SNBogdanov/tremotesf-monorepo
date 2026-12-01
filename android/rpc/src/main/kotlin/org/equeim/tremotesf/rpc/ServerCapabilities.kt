@@ -20,6 +20,7 @@ class ServerCapabilities internal constructor(
     val hasTrackerListProperty: Boolean get() = rpcVersion >= 17
     val supportsLabels: Boolean get() = rpcVersion >= 16
     val supportsStatusV2: Boolean get() = STATUS_V2 in forkFeatures
+    val supportsWantedSizes: Boolean get() = WANTED_SIZES in forkFeatures
     val supportsScriptRunner: Boolean get() = SCRIPT_RUNNER in forkFeatures && scriptRunner != null
     val supportsScriptRunnerSettings: Boolean get() = SCRIPT_RUNNER_SETTINGS in forkFeatures
     val supportsScriptRestartDaemon: Boolean
@@ -35,6 +36,7 @@ class ServerCapabilities internal constructor(
 
     private companion object {
         const val STATUS_V2 = "status/v2"
+        const val WANTED_SIZES = "wanted_sizes/v1"
         const val SCRIPT_RUNNER = "script_runner/v1"
         const val SCRIPT_RUNNER_SETTINGS = "script_runner_settings/v1"
         const val SCRIPT_RESTART_DAEMON = "script_restart_daemon/v1"

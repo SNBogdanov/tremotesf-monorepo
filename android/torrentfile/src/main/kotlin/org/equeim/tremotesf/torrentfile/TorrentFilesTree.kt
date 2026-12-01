@@ -579,6 +579,23 @@ open class TorrentFilesTree(
         return size
     }
 
+    fun getWantedFilesSize(): Long {
+        var size = 0L
+        fun addWantedFilesSize(node: Node) {
+            when (node) {
+                is FileNode -> {
+                    val item = node.item
+                    if (item.wantedState == Item.WantedState.Wanted) {
+                        size += item.size
+                    }
+                }
+                is DirectoryNode -> node.children.forEach { addWantedFilesSize(it) }
+            }
+        }
+        addWantedFilesSize(rootNode)
+        return size
+    }
+
     private fun collectFileIds(node: Node, ids: MutableList<Int>) {
         when (node) {
             is FileNode -> ids.add(node.item.fileId)

@@ -62,11 +62,12 @@ namespace tremotesf {
     }
 
     bool ScriptParametersPage::isAvailable() const {
-        const auto& data = mRpc->serverSettings()->data();
-        if (!data.hasScriptRunner() || !data.hasScriptRunnerSettings() || !data.scriptRunner.has_value()) {
+        const auto& serverSettingsData = mRpc->serverSettings()->data();
+        if (!serverSettingsData.hasScriptRunner() || !serverSettingsData.hasScriptRunnerSettings()
+            || !serverSettingsData.scriptRunner.has_value()) {
             return false;
         }
-        return std::ranges::any_of(data.scriptRunner->scripts, [](const ScriptInfo& script) {
+        return std::ranges::any_of(serverSettingsData.scriptRunner->scripts, [](const ScriptInfo& script) {
             return script.hasHostParameters();
         });
     }

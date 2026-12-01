@@ -935,21 +935,25 @@ namespace tremotesf {
             return;
         }
 
-        const auto& data = mRpc->serverSettings()->data();
+        const auto& serverSettingsData = mRpc->serverSettings()->data();
         const bool available = mRpc->isConnected() && mScriptParametersPage->isAvailable();
 
         if (available && !mScriptParametersPageItem) {
             mScriptParametersPageItem =
                 mPageWidget->addPage(mScriptParametersPage, qApp->translate("tremotesf", "Script parameters"));
             mScriptParametersPageItem->setIcon(QIcon::fromTheme("system-run"_L1));
-            mScriptParametersRevision = data.scriptRunner.has_value() ? data.scriptRunner->revision : QString();
+            mScriptParametersRevision = serverSettingsData.scriptRunner.has_value()
+                                            ? serverSettingsData.scriptRunner->revision
+                                            : QString();
             mScriptParametersPage->load();
         } else if (!available && mScriptParametersPageItem) {
             mPageWidget->removePage(mScriptParametersPageItem);
             mScriptParametersPageItem = nullptr;
             mScriptParametersRevision.clear();
         } else if (available) {
-            const auto revision = data.scriptRunner.has_value() ? data.scriptRunner->revision : QString();
+            const auto revision = serverSettingsData.scriptRunner.has_value()
+                                      ? serverSettingsData.scriptRunner->revision
+                                      : QString();
             if (revision != mScriptParametersRevision) {
                 mScriptParametersRevision = revision;
                 mScriptParametersPage->load();

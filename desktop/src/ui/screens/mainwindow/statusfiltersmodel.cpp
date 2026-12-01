@@ -5,16 +5,20 @@
 #include "statusfiltersmodel.h"
 
 #include <map>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QIcon>
 
+#include "formatutils.h"
 #include "rpc/rpc.h"
 #include "ui/itemmodels/modelutils.h"
 #include "desktoputils.h"
 #include "torrentsproxymodel.h"
 
 namespace tremotesf {
+    using namespace Qt::StringLiterals;
+
     QVariant StatusFiltersModel::data(const QModelIndex& index, int role) const {
         using StatusFilter = TorrentsProxyModel::StatusFilter;
 
@@ -52,39 +56,56 @@ namespace tremotesf {
             break;
         }
         case Qt::DisplayRole:
-        case Qt::ToolTipRole:
+        case Qt::ToolTipRole: {
+            QString text;
             switch (item.filter) {
             case StatusFilter::All:
                 //: Filter option of torrents list's status filter. %L1 is total number of torrents
-                return qApp->translate("tremotesf", "All (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "All (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Downloading:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Downloading (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Downloading (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Completed:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Completed (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Completed (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::ActiveDownload:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Active download (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Active download (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::ActiveUpload:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Active upload (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Active upload (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Inactive:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Inactive (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Inactive (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Stopped:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Stopped (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Stopped (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Errored:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Error (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Error (%L1)").arg(item.torrents);
+                break;
             case StatusFilter::Waiting:
                 //: Filter option of torrents list's status filter. %L1 is a number of torrents with that status
-                return qApp->translate("tremotesf", "Waiting (%L1)").arg(item.torrents);
+                text = qApp->translate("tremotesf", "Waiting (%L1)").arg(item.torrents);
+                break;
             default:
                 break;
             }
-            break;
+            const auto sizeText = formatutils::formatByteSize(item.wantedSize);
+            if (role == Qt::DisplayRole) {
+                return text + u" · "_s + sizeText;
+            }
+            return text + u'\n'
+                   //: Filter tooltip. %1 is the total size of the wanted files of the filtered torrents
+                   + qApp->translate("tremotesf", "Wanted files size: %1").arg(sizeText);
+        }
         default:
             break;
         }
@@ -116,13 +137,15 @@ namespace tremotesf {
     class StatusFiltersModelUpdater final : public ModelListUpdater<
                                                 StatusFiltersModel,
                                                 StatusFiltersModel::Item,
-                                                std::map<TorrentsProxyModel::StatusFilter, int>> {
+                                                std::map<TorrentsProxyModel::StatusFilter, std::pair<int, qint64>>> {
     public:
         inline explicit StatusFiltersModelUpdater(StatusFiltersModel& model) : ModelListUpdater(model) {}
 
     protected:
-        std::map<TorrentsProxyModel::StatusFilter, int>::iterator findNewItemForItem(
-            std::map<TorrentsProxyModel::StatusFilter, int>& newItems, const StatusFiltersModel::Item& item
+        using FilterData = std::pair<int, qint64>;
+
+        std::map<TorrentsProxyModel::StatusFilter, FilterData>::iterator findNewItemForItem(
+            std::map<TorrentsProxyModel::StatusFilter, FilterData>& newItems, const StatusFiltersModel::Item& item
         ) override {
             return newItems.find(item.filter);
         }
@@ -130,11 +153,12 @@ namespace tremotesf {
         bool updateItem(
             StatusFiltersModel::Item& item,
             // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
-            std::pair<const TorrentsProxyModel::StatusFilter, int>&& newItem
+            std::pair<const TorrentsProxyModel::StatusFilter, FilterData>&& newItem
         ) override {
-            const auto& [filter, torrents] = newItem;
-            if (item.torrents != torrents) {
+            const auto& [torrents, wantedSize] = newItem.second;
+            if (item.torrents != torrents || item.wantedSize != wantedSize) {
                 item.torrents = torrents;
+                item.wantedSize = wantedSize;
                 return true;
             }
             return false;
@@ -142,33 +166,41 @@ namespace tremotesf {
 
         StatusFiltersModel::Item createItemFromNewItem(
             // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
-            std::pair<const TorrentsProxyModel::StatusFilter, int>&& newTracker
+            std::pair<const TorrentsProxyModel::StatusFilter, FilterData>&& newItem
         ) override {
-            return StatusFiltersModel::Item{.filter = newTracker.first, .torrents = newTracker.second};
+            return StatusFiltersModel::Item{
+                .filter = newItem.first,
+                .torrents = newItem.second.first,
+                .wantedSize = newItem.second.second
+            };
         }
     };
 
     void StatusFiltersModel::update() {
         using enum TorrentsProxyModel::StatusFilter;
-        std::map<TorrentsProxyModel::StatusFilter, int> items{
-            {All, rpc()->torrentsCount()},
-            {Downloading, 0},
-            {Completed, 0},
-            {ActiveDownload, 0},
-            {ActiveUpload, 0},
-            {Inactive, 0},
-            {Stopped, 0},
-            {Errored, 0},
-            {Waiting, 0}
+        using FilterData = std::pair<int, qint64>;
+        std::map<TorrentsProxyModel::StatusFilter, FilterData> items{
+            {All, {rpc()->torrentsCount(), 0}},
+            {Downloading, {0, 0}},
+            {Completed, {0, 0}},
+            {ActiveDownload, {0, 0}},
+            {ActiveUpload, {0, 0}},
+            {Inactive, {0, 0}},
+            {Stopped, {0, 0}},
+            {Errored, {0, 0}},
+            {Waiting, {0, 0}}
         };
 
         const auto processFilter = [&](Torrent* torrent, TorrentsProxyModel::StatusFilter filter) {
             if (TorrentsProxyModel::statusFilterAcceptsTorrent(torrent, filter)) {
-                ++(items.find(filter)->second);
+                auto& [torrents, wantedSize] = items.find(filter)->second;
+                ++torrents;
+                wantedSize += torrent->data().sizeWhenDone;
             }
         };
 
         for (const auto& torrent : rpc()->torrents()) {
+            items.find(All)->second.second += torrent->data().sizeWhenDone;
             processFilter(torrent.get(), Downloading);
             processFilter(torrent.get(), Completed);
             processFilter(torrent.get(), ActiveDownload);

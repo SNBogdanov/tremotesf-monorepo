@@ -323,4 +323,6 @@ namespace tremotesf::desktoputils {
     }
 }
 
-#include "desktoputils.moc"
+#ifdef TREMOTESF_UNIX_FREEDESKTOP
+#    include "desktoputils.moc"
+#endif

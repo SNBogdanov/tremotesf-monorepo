@@ -64,7 +64,8 @@ object FileTypeIcons {
 
     private val videoExtensions = setOf(
         "mp4", "mkv", "avi", "mov", "wmv", "flv", "webm", "m4v", "mpg", "mpeg",
-        "ts", "m2ts", "vob", "3gp", "ogv", "divx", "rmvb", "asf"
+        "ts", "m2ts", "mts", "m2t", "mxf", "f4v", "vob", "3gp", "ogv", "ogm",
+        "divx", "rm", "rmvb", "wtv", "asf"
     )
     private val audioExtensions = setOf(
         "mp3", "flac", "wav", "aac", "ogg", "m4a", "opus", "wma", "ape",

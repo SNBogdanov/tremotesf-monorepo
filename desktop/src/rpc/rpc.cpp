@@ -91,6 +91,13 @@ namespace tremotesf {
           mServerSettings(new ServerSettings(this, this)),
           mServerStats(new ServerStats(this)) {
         mScriptJobsManager = std::make_unique<ScriptJobsManager>(this);
+        QObject::connect(mScriptJobsManager.get(), &ScriptJobsManager::jobFinished, this, [this] {
+            // A script can move, delete or rewrite the torrent's files, so the cached wanted files
+            // size has to be requested again.
+            for (const auto& torrent : mTorrents) {
+                torrent->invalidateWantedFilesSize();
+            }
+        });
         QObject::connect(mRequestRouter, &RequestRouter::requestFailed, this, &Rpc::onRequestFailed);
     }
 
@@ -496,6 +503,15 @@ namespace tremotesf {
         mBackgroundRequestsCoroutineScope.launch(postRequest("torrent-stop"_L1, {{u"ids"_s, toJsonArray(ids)}}));
     }
 
+    void Rpc::startAllTorrents() {
+        // Transmission treats a request without ids as "every torrent"
+        mBackgroundRequestsCoroutineScope.launch(postRequest("torrent-start"_L1, {}));
+    }
+
+    void Rpc::pauseAllTorrents() {
+        mBackgroundRequestsCoroutineScope.launch(postRequest("torrent-stop"_L1, {}));
+    }
+
     void Rpc::removeTorrents(std::span<const int> ids, bool deleteFiles) {
         mBackgroundRequestsCoroutineScope.launch(
             postRequest("torrent-remove"_L1, {{u"ids"_s, toJsonArray(ids)}, {u"delete-local-data"_s, deleteFiles}})
@@ -587,6 +603,35 @@ namespace tremotesf {
         }
     }
 
+    void Rpc::getTorrentsWantedFilesSize(std::span<const int> ids) {
+        if (isConnected() && !ids.empty()) {
+            mBackgroundRequestsCoroutineScope.launch(getTorrentsWantedFilesSizeImpl(toJsonArray(ids)));
+        }
+    }
+
+    Coroutine<> Rpc::getTorrentsWantedFilesSizeImpl(QJsonArray ids) {
+        QJsonObject arguments{
+            {u"fields"_s, QJsonArray{"id"_L1, "files"_L1, "fileStats"_L1}},
+            {u"ids"_s, std::move(ids)}
+        };
+        const auto response = co_await mRequestRouter->postRequest("torrent-get"_L1, std::move(arguments));
+        if (!response.success) co_return;
+        const QJsonArray torrents = response.arguments.value(torrentsKey).toArray();
+        for (const auto& torrentJson : torrents) {
+            const auto object = torrentJson.toObject();
+            const auto torrentId = Torrent::idFromJson(object);
+            if (!torrentId.has_value()) {
+                continue;
+            }
+            Torrent* torrent = torrentById(*torrentId);
+            if (torrent) {
+                // Only the size is needed here, so the torrent's own file list is left alone.
+                torrent->updateWantedFilesSize(object);
+            }
+        }
+        emit wantedFilesSizesUpdated();
+    }
+
     Coroutine<> Rpc::getTorrentsFiles(QJsonArray ids) {
         QJsonObject arguments{
             {u"fields"_s, QJsonArray{"id"_L1, "files"_L1, "fileStats"_L1}},
@@ -644,9 +689,16 @@ namespace tremotesf {
         if (response.success) {
             Torrent* torrent = torrentById(torrentId);
             if (torrent) {
-                const QString filePathFromReponse = response.arguments.value("path"_L1).toString();
-                const QString newNameFromReponse = response.arguments.value("name"_L1).toString();
-                emit torrent->fileRenamed(filePathFromReponse, newNameFromReponse);
+                // The response reports the resulting path, but the file tree has to find the entry
+                // by the path it was requested under: the new path does not exist in it yet, so
+                // looking it up would silently do nothing.
+                const auto newNameFromResponse = response.arguments.value("name"_L1).toString();
+                emit torrent->fileRenamed(filePath, newNameFromResponse.isEmpty() ? newName : newNameFromResponse);
+                // Re-read the file list so that the torrent's own file paths (used by the next
+                // rename, the archive dialog and the property tabs) are not left stale.
+                if (torrent->isFilesEnabled()) {
+                    getTorrentFiles(torrentId);
+                }
                 mBackgroundRequestsCoroutineScope.launch(updateData());
             }
         } else {

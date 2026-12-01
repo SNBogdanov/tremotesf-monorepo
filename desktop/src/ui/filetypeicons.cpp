@@ -30,11 +30,18 @@ namespace tremotesf::filetypeicons {
                 u"mpeg"_s,
                 u"ts"_s,
                 u"m2ts"_s,
+                u"mts"_s,
+                u"m2t"_s,
+                u"mxf"_s,
+                u"f4v"_s,
                 u"vob"_s,
                 u"3gp"_s,
                 u"ogv"_s,
+                u"ogm"_s,
                 u"divx"_s,
+                u"rm"_s,
                 u"rmvb"_s,
+                u"wtv"_s,
                 u"asf"_s
             };
             static const QSet<QString> audioSuffixes{

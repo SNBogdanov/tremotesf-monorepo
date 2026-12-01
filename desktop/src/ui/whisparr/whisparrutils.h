@@ -26,12 +26,23 @@ namespace tremotesf::whisparr {
             u"mov"_s,
             u"m4v"_s,
             u"ts"_s,
+            u"mts"_s,
+            u"m2t"_s,
             u"webm"_s,
             u"flv"_s,
+            u"f4v"_s,
             u"mpg"_s,
             u"mpeg"_s,
+            u"vob"_s,
             u"iso"_s,
-            u"m2ts"_s
+            u"m2ts"_s,
+            u"mxf"_s,
+            u"3gp"_s,
+            u"ogv"_s,
+            u"asf"_s,
+            u"rmvb"_s,
+            u"divx"_s,
+            u"wtv"_s
         };
         return extensions.contains(QFileInfo(path).suffix().toLower());
     }

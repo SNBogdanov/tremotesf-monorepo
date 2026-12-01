@@ -64,6 +64,7 @@ fun DetailsTab(
     innerPadding: PaddingValues,
     torrentDetails: TorrentDetails,
     completedFilesSize: Long?,
+    wantedFilesSize: Long?,
     shouldShowLabels: State<Boolean>,
     navigateToLabelsEditDialog: () -> Unit
 ) {
@@ -139,11 +140,19 @@ fun DetailsTab(
             Text(fileSizeFormatter.formatFileSize(torrentDetails.totalSize))
 
             Text(stringResource(R.string.wanted_size))
-            Text(fileSizeFormatter.formatFileSize(torrentDetails.sizeWhenDone))
+            Text(
+                fileSizeFormatter.formatFileSize(
+                    torrentDetails.wantedSize
+                        ?: wantedFilesSize?.let { FileSize.fromBytes(it) }
+                        ?: torrentDetails.sizeWhenDone
+                )
+            )
 
-            if (completedFilesSize != null) {
+            val wantedCompletedSize = torrentDetails.wantedCompletedSize
+                ?: completedFilesSize?.let { FileSize.fromBytes(it) }
+            if (wantedCompletedSize != null) {
                 Text(stringResource(R.string.completed_size))
-                Text(fileSizeFormatter.formatFileSize(FileSize.fromBytes(completedFilesSize)))
+                Text(fileSizeFormatter.formatFileSize(wantedCompletedSize))
             }
 
             Text(stringResource(R.string.location))
@@ -280,6 +289,7 @@ private fun DetailsTabPreview() = ComponentPreview {
         innerPadding = PaddingValues(),
         torrentDetails = TORRENT_DETAILS_FOR_PREVIEW,
         completedFilesSize = 12345678L,
+        wantedFilesSize = 87654321L,
         shouldShowLabels = remember { mutableStateOf(true) },
         navigateToLabelsEditDialog = {}
     )

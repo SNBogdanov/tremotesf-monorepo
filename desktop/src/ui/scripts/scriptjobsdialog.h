@@ -38,6 +38,10 @@ namespace tremotesf {
         QTextEdit* mStdoutText{};
         QTextEdit* mStderrText{};
         QPushButton* mCancelButton{};
+        // Used to avoid re-rendering and scrolling the output when nothing changed.
+        QString mShownJobId{};
+        QString mShownStdout{};
+        QString mShownStderr{};
     };
 }
 

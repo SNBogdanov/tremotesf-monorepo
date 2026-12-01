@@ -26,7 +26,6 @@ androidx-window = "1.5.1"
 androidx-work = "2.11.2"
 
 composeGrid = "2.8.0"
-leakcanary = "2.14"
 timber = "5.0.1"
 lazycolumnscrollbar = "2.2.0"
 
@@ -71,7 +70,6 @@ androidx-window = { module = "androidx.window:window", version.ref = "androidx-w
 androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "androidx-work" }
 
 composeGrid = { module = "com.cheonjaeung.compose.grid:grid", version.ref = "composeGrid" }
-leakcanary = { module = "com.squareup.leakcanary:leakcanary-android", version.ref = "leakcanary" }
 timber = { module = "com.jakewharton.timber:timber", version.ref = "timber" }
 lazycolumnscrollbar = { module = "com.github.nanihadesuka:LazyColumnScrollbar", version.ref = "lazycolumnscrollbar" }
 
