@@ -5,6 +5,8 @@
 #ifndef TREMOTESF_FORMATUTILS_H
 #define TREMOTESF_FORMATUTILS_H
 
+#include <optional>
+
 #include <QLocale>
 #include <QString>
 
@@ -19,8 +21,8 @@ namespace tremotesf::formatutils {
     QString formatRatio(double ratio);
     QString formatRatio(long long downloaded, long long uploaded);
 
+    std::optional<QString> formatElapsedTime(int seconds);
     QString formatEta(int seconds);
-
     QString formatDateTime(const QDateTime& dateTime, QLocale::FormatType format, bool displayRelativeTime);
     QString formatDateTime(const QDateTime& dateTime, QLocale::FormatType format);
 }

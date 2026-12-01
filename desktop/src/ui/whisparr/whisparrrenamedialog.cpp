@@ -10,6 +10,7 @@
 #include <utility>
 
 #include <QApplication>
+#include <QColor>
 #include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QFont>
@@ -30,6 +31,7 @@
 #include <QUrlQuery>
 #include <QVBoxLayout>
 
+#include "rpc/rpc.h"
 #include "rpc/torrent.h"
 #include "settings.h"
 #include "whisparrutils.h"
@@ -48,9 +50,10 @@ namespace tremotesf {
     }
 
     WhisparrRenameDialog::WhisparrRenameDialog(
-        QVector<Torrent*> torrents, QString baseUrl, QString apiKey, QWidget* parent
+        Rpc* rpc, QVector<Torrent*> torrents, QString baseUrl, QString apiKey, QWidget* parent
     )
         : QDialog(parent),
+          mRpc(rpc),
           mTorrents(std::move(torrents)),
           mBaseUrl(std::move(baseUrl)),
           mApiKey(std::move(apiKey)),
@@ -127,6 +130,7 @@ namespace tremotesf {
         mRenameButton = buttonBox->button(QDialogButtonBox::Ok);
         mRenameButton->setText(qApp->translate("tremotesf", "Rename"));
         mRenameButton->setEnabled(false);
+        mCancelButton = buttonBox->button(QDialogButtonBox::Cancel);
         QObject::connect(buttonBox, &QDialogButtonBox::accepted, this, &WhisparrRenameDialog::accept);
         QObject::connect(buttonBox, &QDialogButtonBox::rejected, this, &WhisparrRenameDialog::reject);
         layout->addWidget(buttonBox);
@@ -254,19 +258,45 @@ namespace tremotesf {
                 entry.error = qApp->translate("tremotesf", "Whisparr returned HTTP status %1").arg(httpStatus);
             } else {
                 const auto document = QJsonDocument::fromJson(reply->readAll());
-                const auto candidates = document.object().value("candidates"_L1).toArray();
-                for (const auto& candidate : candidates) {
-                    const auto fileName = candidate.toObject().value("fileName"_L1).toString();
-                    if (!fileName.isEmpty()) {
-                        const auto oldName = QFileInfo(entry.oldPath).fileName();
-                        const auto newName = whisparr::ensureFileExtension(fileName, oldName);
-                        entry.newPath = replaceFileName(entry.oldPath, newName);
-                        entry.parsed = true;
-                        entry.changed = entry.newPath != entry.oldPath;
-                        break;
+                const auto object = document.object();
+                const auto episodes = object.value("episodes"_L1).toArray();
+                const auto candidates = object.value("candidates"_L1).toArray();
+                const auto oldName = QFileInfo(entry.oldPath).fileName();
+
+                // episodes[0] is the episode Whisparr matched for this file. The candidates list is
+                // not ordered by relevance (it contains every episode of that release), so its first
+                // item can be a different episode and must not be used directly.
+                QString newFileName{};
+                if (!episodes.isEmpty()) {
+                    const auto matchedEpisode = episodes.first().toObject();
+                    newFileName = matchedEpisode.value("fileName"_L1).toString();
+                    if (newFileName.isEmpty()) {
+                        const auto episodeId = matchedEpisode.value("id"_L1).toInt();
+                        for (const auto& candidateValue : candidates) {
+                            const auto candidate = candidateValue.toObject();
+                            if (candidate.value("episodeId"_L1).toInt() == episodeId) {
+                                newFileName = candidate.value("fileName"_L1).toString();
+                                break;
+                            }
+                        }
                     }
                 }
-                if (!entry.parsed) {
+                if (newFileName.isEmpty()) {
+                    for (const auto& candidateValue : candidates) {
+                        const auto fileName = candidateValue.toObject().value("fileName"_L1).toString();
+                        if (!fileName.isEmpty()) {
+                            newFileName = fileName;
+                            break;
+                        }
+                    }
+                }
+
+                if (!newFileName.isEmpty()) {
+                    const auto newName = whisparr::ensureFileExtension(newFileName, oldName);
+                    entry.newPath = replaceFileName(entry.oldPath, newName);
+                    entry.parsed = true;
+                    entry.changed = entry.newPath != entry.oldPath;
+                } else {
                     entry.error = qApp->translate("tremotesf", "File was not recognized");
                 }
             }
@@ -329,22 +359,42 @@ namespace tremotesf {
             return;
         }
 
+        static const QColor successColor(0x2e, 0x7d, 0x32);
+        static const QColor errorColor(0xc6, 0x28, 0x28);
+
         auto font = nameItem->font();
         font.setBold(false);
         font.setItalic(false);
-        if (!entry.error.isEmpty()) {
+        if (!entry.renameError.isEmpty()) {
+            // Renaming failed: show the server's error and keep the row marked in red.
+            nameItem->setText(entry.renameError);
+            font.setItalic(true);
+            nameItem->setForeground(errorColor);
+        } else if (entry.renamed) {
+            nameItem->setText(QFileInfo(entry.newPath).fileName());
+            font.setBold(true);
+            nameItem->setForeground(successColor);
+        } else if (!entry.error.isEmpty()) {
             nameItem->setText(entry.error);
             font.setItalic(true);
+            nameItem->setData(Qt::ForegroundRole, QVariant{});
         } else if (entry.changed) {
             nameItem->setText(QFileInfo(entry.newPath).fileName());
             font.setBold(true);
+            nameItem->setData(Qt::ForegroundRole, QVariant{});
         } else if (entry.parsed) {
             nameItem->setText(QFileInfo(entry.newPath).fileName());
+            nameItem->setData(Qt::ForegroundRole, QVariant{});
         } else {
             nameItem->setText(QStringLiteral("..."));
+            nameItem->setData(Qt::ForegroundRole, QVariant{});
         }
         nameItem->setFont(font);
-        nameItem->setToolTip(entry.error.isEmpty() ? entry.newPath : entry.error);
+        if (!entry.renameError.isEmpty()) {
+            nameItem->setToolTip(entry.renameError);
+        } else {
+            nameItem->setToolTip(entry.error.isEmpty() ? entry.newPath : entry.error);
+        }
     }
 
     void WhisparrRenameDialog::updateStatus() {
@@ -367,11 +417,107 @@ namespace tremotesf {
     }
 
     void WhisparrRenameDialog::accept() {
-        for (const auto& entry : mEntries) {
+        if (mRenaming) {
+            return;
+        }
+        if (mRenamingFinished) {
+            QDialog::accept();
+            return;
+        }
+        startRenaming();
+    }
+
+    void WhisparrRenameDialog::reject() {
+        // Closing is allowed only when nothing is being renamed: a half-finished rename would leave
+        // the dialog with no way to report per-file results.
+        if (mRenaming) {
+            return;
+        }
+        QDialog::reject();
+    }
+
+    void WhisparrRenameDialog::startRenaming() {
+        mRenames.clear();
+        for (qsizetype i = 0; i < mEntries.size(); ++i) {
+            const auto& entry = mEntries[i];
             if (entry.changed && entry.torrent) {
-                entry.torrent->renameFile(entry.oldPath, QFileInfo(entry.newPath).fileName());
+                mRenames.push_back(i);
             }
         }
-        QDialog::accept();
+        if (mRenames.isEmpty()) {
+            QDialog::accept();
+            return;
+        }
+
+        mRenaming = true;
+        mRenameIndex = 0;
+        mRenameButton->setEnabled(false);
+        mCancelButton->setEnabled(false);
+        mProgress->setRange(0, static_cast<int>(mRenames.size()));
+        mProgress->setValue(0);
+        mProgress->setVisible(true);
+        startNextRename();
+    }
+
+    void WhisparrRenameDialog::startNextRename() {
+        if (mRenameIndex >= mRenames.size()) {
+            finishRenaming();
+            return;
+        }
+        const auto entryIndex = mRenames[mRenameIndex];
+        auto& entry = mEntries[entryIndex];
+        auto* torrent = entry.torrent.data();
+        if (!torrent) {
+            entry.renameError = qApp->translate("tremotesf", "Torrent is no longer available");
+            updateTableRow(static_cast<int>(entryIndex));
+            ++mRenameIndex;
+            mProgress->setValue(static_cast<int>(mRenameIndex));
+            QTimer::singleShot(0, this, &WhisparrRenameDialog::startNextRename);
+            return;
+        }
+
+        mStatusLabel->setText(qApp->translate("tremotesf", "Renaming: %1 (%2/%3)")
+                                  .arg(QFileInfo(entry.oldPath).fileName())
+                                  .arg(mRenameIndex + 1)
+                                  .arg(mRenames.size()));
+
+        mRpc->renameTorrentFile(
+            torrent->data().id,
+            entry.oldPath,
+            QFileInfo(entry.newPath).fileName(),
+            this,
+            [this, entryIndex](const QString& error) {
+                auto& renamedEntry = mEntries[entryIndex];
+                renamedEntry.renamed = error.isEmpty();
+                renamedEntry.renameError = error;
+                updateTableRow(static_cast<int>(entryIndex));
+                ++mRenameIndex;
+                mProgress->setValue(static_cast<int>(mRenameIndex));
+                QTimer::singleShot(0, this, &WhisparrRenameDialog::startNextRename);
+            }
+        );
+    }
+
+    void WhisparrRenameDialog::finishRenaming() {
+        mRenaming = false;
+        mRenamingFinished = true;
+        mProgress->setVisible(false);
+        const auto renamedCount =
+            static_cast<int>(std::ranges::count_if(mEntries, [](const Entry& entry) { return entry.renamed; }));
+        const auto failedCount = static_cast<int>(mRenames.size()) - renamedCount;
+        if (failedCount == 0) {
+            mStatusLabel->setText(
+                qApp->translate("tremotesf", "Renamed %n file(s)", nullptr, renamedCount)
+            );
+        } else {
+            mStatusLabel->setText(
+                qApp->translate("tremotesf", "Renamed: %1, failed: %2").arg(renamedCount).arg(failedCount)
+            );
+        }
+        // Reuse the Cancel button for closing so that it keeps its place in the right corner,
+        // instead of showing the OK button slightly towards the centre.
+        mRenameButton->setVisible(false);
+        mCancelButton->setText(qApp->translate("tremotesf", "Close"));
+        mCancelButton->setEnabled(true);
     }
 }

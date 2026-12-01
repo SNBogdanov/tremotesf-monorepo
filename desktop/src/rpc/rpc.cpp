@@ -91,13 +91,6 @@ namespace tremotesf {
           mServerSettings(new ServerSettings(this, this)),
           mServerStats(new ServerStats(this)) {
         mScriptJobsManager = std::make_unique<ScriptJobsManager>(this);
-        QObject::connect(mScriptJobsManager.get(), &ScriptJobsManager::jobFinished, this, [this] {
-            // A script can move, delete or rewrite the torrent's files, so the cached wanted files
-            // size has to be requested again.
-            for (const auto& torrent : mTorrents) {
-                torrent->invalidateWantedFilesSize();
-            }
-        });
         QObject::connect(mRequestRouter, &RequestRouter::requestFailed, this, &Rpc::onRequestFailed);
     }
 
@@ -603,42 +596,15 @@ namespace tremotesf {
         }
     }
 
-    void Rpc::getTorrentsWantedFilesSize(std::span<const int> ids) {
-        if (isConnected() && !ids.empty()) {
-            mBackgroundRequestsCoroutineScope.launch(getTorrentsWantedFilesSizeImpl(toJsonArray(ids)));
-        }
-    }
-
-    Coroutine<> Rpc::getTorrentsWantedFilesSizeImpl(QJsonArray ids) {
-        QJsonObject arguments{
-            {u"fields"_s, QJsonArray{"id"_L1, "files"_L1, "fileStats"_L1}},
-            {u"ids"_s, std::move(ids)}
-        };
-        const auto response = co_await mRequestRouter->postRequest("torrent-get"_L1, std::move(arguments));
-        if (!response.success) co_return;
-        const QJsonArray torrents = response.arguments.value(torrentsKey).toArray();
-        for (const auto& torrentJson : torrents) {
-            const auto object = torrentJson.toObject();
-            const auto torrentId = Torrent::idFromJson(object);
-            if (!torrentId.has_value()) {
-                continue;
-            }
-            Torrent* torrent = torrentById(*torrentId);
-            if (torrent) {
-                // Only the size is needed here, so the torrent's own file list is left alone.
-                torrent->updateWantedFilesSize(object);
-            }
-        }
-        emit wantedFilesSizesUpdated();
-    }
-
     Coroutine<> Rpc::getTorrentsFiles(QJsonArray ids) {
         QJsonObject arguments{
             {u"fields"_s, QJsonArray{"id"_L1, "files"_L1, "fileStats"_L1}},
             {u"ids"_s, std::move(ids)}
         };
         const auto response = co_await mRequestRouter->postRequest("torrent-get"_L1, std::move(arguments));
-        if (!response.success) co_return;
+        // The connection can be lost while the request is in flight; the torrents are rebuilt on
+        // reconnect, so there is nothing to update in that case.
+        if (!isConnected() || !response.success) co_return;
         const QJsonArray torrents = response.arguments.value(torrentsKey).toArray();
         for (const auto& torrentJson : torrents) {
             const auto object = torrentJson.toObject();
@@ -676,24 +642,49 @@ namespace tremotesf {
     }
 
     void Rpc::renameTorrentFile(int torrentId, QString filePath, QString newName) {
-        if (isConnected()) {
-            mBackgroundRequestsCoroutineScope.launch(
-                renameTorrentFileImpl(torrentId, std::move(filePath), std::move(newName))
-            );
-        }
+        renameTorrentFile(torrentId, std::move(filePath), std::move(newName), nullptr, {});
     }
 
-    Coroutine<> Rpc::renameTorrentFileImpl(int torrentId, QString filePath, QString newName) {
+    void Rpc::renameTorrentFile(
+        int torrentId,
+        QString filePath,
+        QString newName,
+        QObject* context,
+        std::function<void(const QString& error)> callback
+    ) {
+        if (!isConnected()) {
+            if (callback) {
+                callback(qApp->translate("tremotesf", "Disconnected"));
+            }
+            return;
+        }
+        mBackgroundRequestsCoroutineScope.launch(renameTorrentFileImpl(
+            torrentId,
+            std::move(filePath),
+            std::move(newName),
+            QPointer<QObject>(context),
+            std::move(callback)
+        ));
+    }
+
+    Coroutine<> Rpc::renameTorrentFileImpl(
+        int torrentId,
+        QString filePath,
+        QString newName,
+        QPointer<QObject> context,
+        std::function<void(const QString& error)> callback
+    ) {
         QJsonObject arguments = {{u"ids"_s, QJsonArray{torrentId}}, {u"path"_s, filePath}, {u"name"_s, newName}};
         const auto response = co_await mRequestRouter->postRequest("torrent-rename-path"_L1, std::move(arguments));
         if (response.success) {
             Torrent* torrent = torrentById(torrentId);
             if (torrent) {
-                // The response reports the resulting path, but the file tree has to find the entry
-                // by the path it was requested under: the new path does not exist in it yet, so
-                // looking it up would silently do nothing.
-                const auto newNameFromResponse = response.arguments.value("name"_L1).toString();
-                emit torrent->fileRenamed(filePath, newNameFromResponse.isEmpty() ? newName : newNameFromResponse);
+                // The response reports the resulting path; the views need the file id, which is the
+                // index of the file that was renamed, so the row can be renamed in place.
+                const auto newPathFromResponse = response.arguments.value("path"_L1).toString();
+                if (!newPathFromResponse.isEmpty()) {
+                    torrent->applyFileRename(filePath, newPathFromResponse);
+                }
                 // Re-read the file list so that the torrent's own file paths (used by the next
                 // rename, the archive dialog and the property tabs) are not left stale.
                 if (torrent->isFilesEnabled()) {
@@ -701,8 +692,15 @@ namespace tremotesf {
                 }
                 mBackgroundRequestsCoroutineScope.launch(updateData());
             }
+            if (callback && context) {
+                callback(QString{});
+            }
         } else {
             emit torrentFileRenameFailed(filePath, response.result);
+            if (callback && context) {
+                callback(response.result.isEmpty() ? qApp->translate("tremotesf", "Failed to rename file")
+                                                   : response.result);
+            }
         }
     }
 

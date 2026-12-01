@@ -19,17 +19,21 @@ class QTableWidget;
 class QUrl;
 
 namespace tremotesf {
+    class Rpc;
     class Torrent;
 
     class WhisparrRenameDialog final : public QDialog {
         Q_OBJECT
 
     public:
-        WhisparrRenameDialog(QVector<Torrent*> torrents, QString baseUrl, QString apiKey, QWidget* parent = nullptr);
+        WhisparrRenameDialog(
+            Rpc* rpc, QVector<Torrent*> torrents, QString baseUrl, QString apiKey, QWidget* parent = nullptr
+        );
         ~WhisparrRenameDialog() override;
         Q_DISABLE_COPY_MOVE(WhisparrRenameDialog)
 
         void accept() override;
+        void reject() override;
 
     private:
         struct Entry {
@@ -41,6 +45,8 @@ namespace tremotesf {
             QString error{};
             bool parsed{};
             bool changed{};
+            bool renamed{};
+            QString renameError{};
 
             [[nodiscard]] QString targetFullPath() const {
                 return fullPath.left(fullPath.size() - oldPath.size()) + newPath;
@@ -50,10 +56,14 @@ namespace tremotesf {
         void collectFiles();
         void startNextRequest();
         void finishParsing();
+        void startRenaming();
+        void startNextRename();
+        void finishRenaming();
         void updateTableRow(int row);
         void updateStatus();
         [[nodiscard]] QUrl parseUrl(const Entry& entry) const;
 
+        Rpc* mRpc{};
         QVector<Torrent*> mTorrents{};
         QString mBaseUrl{};
         QString mApiKey{};
@@ -66,6 +76,11 @@ namespace tremotesf {
         QLabel* mStatusLabel{};
         QProgressBar* mProgress{};
         QPushButton* mRenameButton{};
+        QPushButton* mCancelButton{};
+        QVector<qsizetype> mRenames{};
+        qsizetype mRenameIndex{};
+        bool mRenaming{};
+        bool mRenamingFinished{};
     };
 }
 

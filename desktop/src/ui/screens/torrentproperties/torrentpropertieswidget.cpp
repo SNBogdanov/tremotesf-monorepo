@@ -290,6 +290,9 @@ namespace tremotesf {
         auto creationDateLabel = new QLabel(this);
         //: Date/time when torrent was created
         infoGroupBoxLayout->addRow(qApp->translate("tremotesf", "Created on:"), creationDateLabel);
+        auto seedingTimeLabel = new QLabel(this);
+        //: Time the torrent has spent seeding
+        infoGroupBoxLayout->addRow(qApp->translate("tremotesf", "Seeding time:"), seedingTimeLabel);
         auto commentTextEdit = new QTextBrowser(this);
         commentTextEdit->setOpenExternalLinks(true);
         commentTextEdit->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
@@ -405,6 +408,9 @@ namespace tremotesf {
                 creationDateLabel->setText(
                     formatutils::formatDateTime(mTorrent->data().creationDate.toLocalTime(), QLocale::LongFormat)
                 );
+                seedingTimeLabel->setText(
+                    formatutils::formatElapsedTime(static_cast<int>(mTorrent->data().secondsSeeding)).value_or(QString{})
+                );
                 if (mTorrent->data().comment != commentTextEdit->toPlainText()) {
                     commentTextEdit->document()->setPlainText(mTorrent->data().comment);
                     desktoputils::findLinksAndAddAnchors(commentTextEdit->document());
@@ -444,6 +450,7 @@ namespace tremotesf {
                 hashLabel->clear();
                 creatorLabel->clear();
                 creationDateLabel->clear();
+                seedingTimeLabel->clear();
                 commentTextEdit->clear();
                 topicLabel->clear();
                 labelsModel->setStringList({});

@@ -1445,12 +1445,21 @@ namespace tremotesf {
                 return;
             }
             WhisparrRenameDialog dialog(
+                mViewModel.rpc(),
                 std::move(actualTorrents),
                 Settings::instance()->get_whisparrUrl(),
                 Settings::instance()->get_whisparrApiKey(),
                 mWindow
             );
             dialog.exec();
+            // The dialog renames file by file and stays open while it does so; re-read the file
+            // lists afterwards so the properties view reflects the final state even if a per-file
+            // response was missed while the dialog was modal.
+            for (const auto& torrent : torrents) {
+                if (torrent) {
+                    mViewModel.rpc()->getTorrentFiles(torrent->data().id);
+                }
+            }
         }
 
         void updateTorrentActions() {

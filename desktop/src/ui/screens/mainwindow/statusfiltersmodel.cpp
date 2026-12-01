@@ -12,6 +12,7 @@
 
 #include "formatutils.h"
 #include "rpc/rpc.h"
+#include "rpc/serversettings.h"
 #include "ui/itemmodels/modelutils.h"
 #include "desktoputils.h"
 #include "torrentsproxymodel.h"
@@ -191,16 +192,26 @@ namespace tremotesf {
             {Waiting, {0, 0}}
         };
 
+        const auto wantedFilesSize = [this](const Torrent* torrent) -> qint64 {
+            const auto& data = torrent->data();
+            // Prefer the server's wanted files size: sizeWhenDone also counts the bytes already
+            // downloaded for unwanted files.
+            if (rpc()->serverSettings()->data().hasForkFeature("wanted_sizes/v1"_L1)) {
+                return data.wantedSize;
+            }
+            return data.sizeWhenDone;
+        };
+
         const auto processFilter = [&](Torrent* torrent, TorrentsProxyModel::StatusFilter filter) {
             if (TorrentsProxyModel::statusFilterAcceptsTorrent(torrent, filter)) {
                 auto& [torrents, wantedSize] = items.find(filter)->second;
                 ++torrents;
-                wantedSize += torrent->data().sizeWhenDone;
+                wantedSize += wantedFilesSize(torrent);
             }
         };
 
         for (const auto& torrent : rpc()->torrents()) {
-            items.find(All)->second.second += torrent->data().sizeWhenDone;
+            items.find(All)->second.second += wantedFilesSize(torrent.get());
             processFilter(torrent.get(), Downloading);
             processFilter(torrent.get(), Completed);
             processFilter(torrent.get(), ActiveDownload);

@@ -166,9 +166,9 @@ namespace tremotesf::formatutils {
         return formatRatio(static_cast<double>(uploaded) / static_cast<double>(downloaded));
     }
 
-    QString formatEta(int seconds) {
+    std::optional<QString> formatElapsedTime(int seconds) {
         if (seconds < 0) {
-            return "\u221E";
+            return std::nullopt;
         }
 
         const int days = seconds / 86400;
@@ -196,6 +196,8 @@ namespace tremotesf::formatutils {
         //: Remaining time string. %L1 is seconds, "10 s"
         return qApp->translate("tremotesf", "%L1 s").arg(seconds);
     }
+
+    QString formatEta(int seconds) { return formatElapsedTime(seconds).value_or(QStringLiteral("\u221E")); }
 
     namespace {
         // Adapted from KCoreAddons' KFormat

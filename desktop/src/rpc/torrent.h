@@ -85,17 +85,6 @@ namespace tremotesf {
         qint64 wantedSize{};
         qint64 wantedCompletedSize{};
 
-        // Sum of the wanted files' sizes. The server does not expose it directly: its sizeWhenDone
-        // also counts the bytes already downloaded for unwanted files. The value is computed from
-        // the torrent's file list and cached until that list or the wanted flags change.
-        qint64 wantedFilesSize{};
-        bool wantedFilesSizeKnown{};
-        qint64 wantedFilesSizeForSizeWhenDone{};
-        qint64 wantedFilesSizeForLeftUntilDone{};
-        // Bumped when something outside the size fields may have changed the file set (a script
-        // run, a wanted change from the files tree), so the cached value is requested again.
-        quint64 wantedFilesSizeGeneration{};
-
         double percentDone{};
         double recheckProgress{};
         int eta{};
@@ -130,6 +119,10 @@ namespace tremotesf {
         QDateTime addedDate{{}, {}, QTimeZone::utc()};
         QDateTime activityDate{{}, {}, QTimeZone::utc()};
         QDateTime doneDate{{}, {}, QTimeZone::utc()};
+
+        /// Time the torrent has spent seeding, in seconds. Negative when the server does not
+        /// report it.
+        qint64 secondsSeeding{};
 
         IdleSeedingLimitMode idleSeedingLimitMode{};
         int idleSeedingLimit{};
@@ -224,6 +217,10 @@ namespace tremotesf {
         void setFilesWanted(std::span<const int> fileIds, bool wanted);
         void setFilesPriority(std::span<const int> fileIds, TorrentFile::Priority priority);
         void renameFile(const QString& path, const QString& newName);
+        /// Applies a successful rename: the file's own path is updated and the views are notified
+        /// with the file's id, so that the row is renamed in place instead of the tree being
+        /// rebuilt.
+        void applyFileRename(const QString& oldPath, const QString& newPath);
 
         [[nodiscard]] bool isPeersEnabled() const { return mPeersEnabled; };
         void setPeersEnabled(bool enabled);
@@ -234,12 +231,6 @@ namespace tremotesf {
         update(std::span<const std::optional<TorrentData::UpdateKey>> keys, const QJsonArray& values);
         void updateFiles(const QJsonObject& torrentMap);
         void updatePeers(const QJsonObject& torrentMap);
-
-        /// Recomputes the cached wanted files size from a torrent-get response that contains
-        /// "files" and "fileStats", without keeping the file list itself.
-        void updateWantedFilesSize(const QJsonObject& torrentMap);
-        /// Drops the cached wanted files size so that it is requested again.
-        void invalidateWantedFilesSize();
 
     private:
         Rpc* mRpc{};
@@ -261,7 +252,7 @@ namespace tremotesf {
             const std::vector<std::pair<int, int>>& changedIndexRanges,
             int addedCount
         );
-        void fileRenamed(const QString& filePath, const QString& newName);
+        void fileRenamed(int fileId, const QString& newName);
     };
 
     namespace impl {

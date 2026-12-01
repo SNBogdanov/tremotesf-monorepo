@@ -736,7 +736,7 @@ namespace tremotesf {
 
              {ratioLimitedKey, mData.ratioLimited},
              {ratioLimitKey, mData.ratioLimit},
-             {idleSeedingLimitedKey, mData.idleSeedingLimit},
+             {idleSeedingLimitedKey, mData.idleSeedingLimited},
              {idleSeedingLimitKey, mData.idleSeedingLimit},
 
              {downloadQueueEnabledKey, mData.downloadQueueEnabled},

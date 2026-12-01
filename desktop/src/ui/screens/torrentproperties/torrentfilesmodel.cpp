@@ -108,20 +108,18 @@ namespace tremotesf {
         mTorrent->renameFile(static_cast<const TorrentFilesModelEntry*>(index.internalPointer())->path(), newName);
     }
 
-    void TorrentFilesModel::fileRenamed(const QString& path, const QString& newName) {
+    void TorrentFilesModel::fileRenamed(int fileId, const QString& newName) {
         if (!mRootEntry) {
             return;
         }
-        TorrentFilesModelEntry* entry = mRootEntry.get();
-        const auto parts = path.split('/', Qt::SkipEmptyParts);
-        for (const QString& part : parts) {
-            if (!entry->isDirectory()) return;
-            auto& children = static_cast<TorrentFilesModelEntry*>(entry)->children();
-            const auto found = std::ranges::find(children, part, &TorrentFilesModelEntry::name);
-            if (found == children.end()) return;
-            entry = &*found;
+        // Files are stored in file id order, so matching by id renames exactly the row that the
+        // server renamed, without rebuilding the tree.
+        for (auto* entry : mFiles) {
+            if (entry && entry->fileId() == fileId) {
+                BaseTorrentFilesModel::fileRenamed(entry, newName);
+                return;
+            }
         }
-        BaseTorrentFilesModel::fileRenamed(entry, newName);
     }
 
     QString TorrentFilesModel::localFilePath(const QModelIndex& index) const {
@@ -165,8 +163,22 @@ namespace tremotesf {
     }
 
     void TorrentFilesModel::update(std::span<const int> changed) {
-        if (mRootEntry && mFiles.size() != mTorrent->files().size()) {
-            resetTree();
+        if (mRootEntry) {
+            const auto& torrentFiles = mTorrent->files();
+            // The file count alone is not enough: a rename keeps it unchanged but changes the
+            // paths, and the tree has to be rebuilt to show the new names.
+            bool treeOutdated = mFiles.size() != torrentFiles.size();
+            if (!treeOutdated) {
+                for (size_t i = 0; i < mFiles.size(); ++i) {
+                    if (mFiles[i]->path() != torrentFiles[i].path) {
+                        treeOutdated = true;
+                        break;
+                    }
+                }
+            }
+            if (treeOutdated) {
+                resetTree();
+            }
         }
         if (mRootEntry) {
             updateTree(changed);

@@ -1,4 +1,4 @@
-﻿// SPDX-FileCopyrightText: 2017-2026 Alexey Rochev <equeim@gmail.com>
+// SPDX-FileCopyrightText: 2017-2026 Alexey Rochev <equeim@gmail.com>
 //
 // SPDX-License-Identifier: GPL-3.0-or-later
 
@@ -32,7 +32,7 @@ import kotlin.time.Duration
  */
 suspend fun RpcClient.getTorrentDetails(hashString: String): TorrentDetails {
     val fields = TorrentDetails.serializer().descriptor.elementNames.toList().filter { field ->
-        field != "wanted_size" && field != "wanted_completed_size" || serverCapabilities?.supportsWantedSizes == true
+        field != "wantedSize" && field != "wantedCompletedSize" || serverCapabilities?.supportsWantedSizes == true
     }
     return performRequest<SingleTorrentResponseArguments<TorrentDetails>, _>(
         RpcMethod.TorrentGet,
@@ -66,9 +66,9 @@ data class TorrentDetails(
     val totalSize: FileSize,
     @SerialName("sizeWhenDone")
     val sizeWhenDone: FileSize,
-    @SerialName("wanted_size")
+    @SerialName("wantedSize")
     val wantedSize: FileSize? = null,
-    @SerialName("wanted_completed_size")
+    @SerialName("wantedCompletedSize")
     val wantedCompletedSize: FileSize? = null,
     @SerialName("haveValid")
     val completedSize: FileSize,

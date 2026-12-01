@@ -1546,6 +1546,11 @@ Torrent&apos;s uploaded size</extracomment>
         <translation>Дата создания:</translation>
     </message>
     <message>
+        <source>Seeding time:</source>
+        <extracomment>Time the torrent has spent seeding</extracomment>
+        <translation>Время раздачи:</translation>
+    </message>
+    <message>
         <source>Comment:</source>
         <extracomment>Torrent&apos;s comment text</extracomment>
         <translation>Комментарий:</translation>
@@ -1811,6 +1816,11 @@ Peers list column title</extracomment>
         <source>ID</source>
         <extracomment>Torrents list column name</extracomment>
         <translation>ID</translation>
+    </message>
+    <message>
+        <source>Seeding Time</source>
+        <extracomment>Torrents list column name, time the torrent has spent seeding</extracomment>
+        <translation>Время раздачи</translation>
     </message>
     <message>
         <source>Selected size</source>
@@ -2911,6 +2921,22 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
     <message>
         <source>Another file would get the same name, not renamed</source>
         <translation>Другой файл получил бы то же имя, переименование не выполняется</translation>
+    </message>
+    <message>
+        <source>Renaming: %1 (%2/%3)</source>
+        <translation>Переименование: %1 (%2/%3)</translation>
+    </message>
+    <message numerus="yes">
+        <source>Renamed %n file(s)</source>
+        <translation>
+            <numerusform>Переименован %n файл</numerusform>
+            <numerusform>Переименовано %n файла</numerusform>
+            <numerusform>Переименовано %n файлов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Renamed: %1, failed: %2</source>
+        <translation>Переименовано: %1, с ошибкой: %2</translation>
     </message>
     <message>
         <source>Whisparr could not recognize any files</source>

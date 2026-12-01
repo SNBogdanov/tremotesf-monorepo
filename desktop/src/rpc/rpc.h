@@ -195,10 +195,16 @@ namespace tremotesf {
         void setTorrentsLocation(std::span<const int> ids, QString location, bool moveFiles);
         void setTorrentsLabels(std::span<const int> ids, std::span<const QString> labels);
         void getTorrentFiles(int torrentId);
-        void getTorrentsWantedFilesSize(std::span<const int> ids);
         void getTorrentPeers(int torrentId);
 
         void renameTorrentFile(int torrentId, QString filePath, QString newName);
+        void renameTorrentFile(
+            int torrentId,
+            QString filePath,
+            QString newName,
+            QObject* context,
+            std::function<void(const QString& error)> callback
+        );
 
         Coroutine<std::optional<qint64>> getFreeSpaceForPath(QString path);
         void
@@ -225,7 +231,6 @@ namespace tremotesf {
         void emitSignalsOnConnectionStateChanged(ConnectionState oldConnectionState);
 
         Coroutine<> postRequest(QLatin1String method, QJsonObject arguments, bool updateIfSuccessful = true);
-        Coroutine<> getTorrentsWantedFilesSizeImpl(QJsonArray ids);
         Coroutine<> setSessionPropertiesAndRefreshServerSettings(QJsonObject properties);
 
         Coroutine<> addTorrentFileImpl(
@@ -262,7 +267,13 @@ namespace tremotesf {
         );
         Coroutine<> getTorrentsFiles(QJsonArray ids);
         Coroutine<> getTorrentsPeers(QJsonArray ids);
-        Coroutine<> renameTorrentFileImpl(int torrentId, QString filePath, QString newName);
+        Coroutine<> renameTorrentFileImpl(
+            int torrentId,
+            QString filePath,
+            QString newName,
+            QPointer<QObject> context,
+            std::function<void(const QString& error)> callback
+        );
         Coroutine<std::optional<qint64>> getDownloadDirFreeSpaceImpl();
         Coroutine<std::optional<qint64>> getDownloadDirFreeSpaceLegacyMethod();
         Coroutine<std::optional<qint64>> getFreeSpaceForPathImpl(QString path);
@@ -328,8 +339,6 @@ namespace tremotesf {
         void onAddedTorrents(size_t count);
 
         void torrentsUpdated();
-        /// Emitted after the cached wanted files sizes of some torrents were refreshed.
-        void wantedFilesSizesUpdated();
         void torrentAdded(tremotesf::Torrent* torrent);
         void torrentFinished(tremotesf::Torrent* torrent);
 

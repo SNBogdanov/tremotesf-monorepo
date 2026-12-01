@@ -8,6 +8,7 @@
 #include <ranges>
 #include <stdexcept>
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -63,6 +64,7 @@ namespace tremotesf {
         ErrorString,
         ActivityDate,
         DoneDate,
+        SecondsSeeding,
         PeersLimit,
         HonorSessionLimits,
         BandwidthPriority,
@@ -113,9 +115,9 @@ namespace tremotesf {
             case TorrentData::UpdateKey::SizeWhenDone:
                 return "sizeWhenDone"_L1;
             case TorrentData::UpdateKey::WantedSize:
-                return "wanted_size"_L1;
+                return "wantedSize"_L1;
             case TorrentData::UpdateKey::WantedCompletedSize:
-                return "wanted_completed_size"_L1;
+                return "wantedCompletedSize"_L1;
             case TorrentData::UpdateKey::PercentDone:
                 return "percentDone"_L1;
             case TorrentData::UpdateKey::RecheckProgress:
@@ -164,6 +166,8 @@ namespace tremotesf {
                 return "activityDate"_L1;
             case TorrentData::UpdateKey::DoneDate:
                 return "doneDate"_L1;
+            case TorrentData::UpdateKey::SecondsSeeding:
+                return "secondsSeeding"_L1;
             case TorrentData::UpdateKey::PeersLimit:
                 return "peer-limit"_L1;
             case TorrentData::UpdateKey::HonorSessionLimits:
@@ -430,6 +434,9 @@ namespace tremotesf {
             return;
         case TorrentData::UpdateKey::DoneDate:
             updateDateTime(doneDate, value, changed);
+            return;
+        case TorrentData::UpdateKey::SecondsSeeding:
+            setChanged(secondsSeeding, value.toInteger(), changed);
             return;
         case TorrentData::UpdateKey::PeersLimit:
             setChanged(peersLimit, value.toInt(), changed);
@@ -824,8 +831,6 @@ namespace tremotesf {
     }
 
     void Torrent::setFilesWanted(std::span<const int> fileIds, bool wanted) {
-        // The wanted files size changes; let it be requested again instead of showing a stale value.
-        invalidateWantedFilesSize();
         mRpc->setTorrentProperty(mData.id, wanted ? wantedFilesKey : unwantedFilesKey, toJsonArray(fileIds));
     }
 
@@ -847,6 +852,16 @@ namespace tremotesf {
 
     void Torrent::renameFile(const QString& path, const QString& newName) {
         mRpc->renameTorrentFile(mData.id, path, newName);
+    }
+
+    void Torrent::applyFileRename(const QString& oldPath, const QString& newPath) {
+        const auto found = std::ranges::find(mFiles, oldPath, &TorrentFile::path);
+        if (found == mFiles.end()) {
+            return;
+        }
+        const auto fileId = static_cast<int>(std::distance(mFiles.begin(), found));
+        found->path = newPath;
+        emit fileRenamed(fileId, QFileInfo(newPath).fileName());
     }
 
     void Torrent::setPeersEnabled(bool enabled) {
@@ -883,9 +898,22 @@ namespace tremotesf {
 
         const QJsonArray fileStats = torrentMap.value("fileStats"_L1).toArray();
         if (!fileStats.isEmpty()) {
-            if (mFiles.empty()) {
-                const QJsonArray fileJsons = torrentMap.value("files"_L1).toArray();
+            const QJsonArray fileJsons = torrentMap.value("files"_L1).toArray();
+            // A rename changes the files' paths, which TorrentFile does not track in its in-place
+            // update, so the list has to be rebuilt when the paths (or their count) differ.
+            bool rebuild = mFiles.empty() || fileJsons.size() != static_cast<QJsonArray::size_type>(mFiles.size());
+            if (!rebuild) {
+                for (QJsonArray::size_type i = 0, max = fileJsons.size(); i < max; ++i) {
+                    if (fileJsons[i].toObject().value("name"_L1).toString()
+                        != mFiles[static_cast<size_t>(i)].path) {
+                        rebuild = true;
+                        break;
+                    }
+                }
+            }
+            if (rebuild) {
                 if (fileJsons.size() == fileStats.size()) {
+                    mFiles.clear();
                     const auto count = fileJsons.size();
                     mFiles.reserve(static_cast<size_t>(count));
                     changed.reserve(static_cast<size_t>(count));
@@ -897,47 +925,17 @@ namespace tremotesf {
                     warning().log("fileStats and files arrays have different sizes for torrent {}", *this);
                 }
             } else {
-                if (static_cast<size_t>(fileStats.size()) == mFiles.size()) {
-                    for (QJsonArray::size_type i = 0, max = fileStats.size(); i < max; ++i) {
-                        TorrentFile& file = mFiles[static_cast<size_t>(i)];
-                        if (file.update(fileStats[i].toObject())) {
-                            changed.push_back(static_cast<int>(i));
-                        }
+                for (QJsonArray::size_type i = 0, max = fileStats.size(); i < max; ++i) {
+                    TorrentFile& file = mFiles[static_cast<size_t>(i)];
+                    if (file.update(fileStats[i].toObject())) {
+                        changed.push_back(static_cast<int>(i));
                     }
-                } else {
-                    warning().log("fileStats array has different size than in previous update for torrent {}", *this);
                 }
             }
         }
 
         emit filesUpdated(changed);
-
-        if (!mFiles.empty()) {
-            updateWantedFilesSize(torrentMap);
-        } else {
-            mData.wantedFilesSizeKnown = false;
-        }
     }
-
-    void Torrent::updateWantedFilesSize(const QJsonObject& torrentMap) {
-        const QJsonArray files = torrentMap.value("files"_L1).toArray();
-        const QJsonArray fileStats = torrentMap.value("fileStats"_L1).toArray();
-        if (files.isEmpty() || files.size() != fileStats.size()) {
-            return;
-        }
-        qint64 wantedFilesSize = 0;
-        for (QJsonArray::size_type i = 0, max = files.size(); i < max; ++i) {
-            if (fileStats[i].toObject().value("wanted"_L1).toBool()) {
-                wantedFilesSize += files[i].toObject().value("length"_L1).toInteger();
-            }
-        }
-        mData.wantedFilesSize = wantedFilesSize;
-        mData.wantedFilesSizeKnown = true;
-        mData.wantedFilesSizeForSizeWhenDone = mData.sizeWhenDone;
-        mData.wantedFilesSizeForLeftUntilDone = mData.leftUntilDone;
-    }
-
-    void Torrent::invalidateWantedFilesSize() { ++mData.wantedFilesSizeGeneration; }
 
     namespace {
         struct NewPeer {
