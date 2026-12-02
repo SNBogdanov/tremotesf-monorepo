@@ -52,6 +52,11 @@ namespace tremotesf {
         mServerSpacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         mLayout->addWidget(mServerSpacer);
 
+        mSelectedFilesSizeLabel = new QLabel(this);
+        mSelectedFilesSizeLabel->setContentsMargins(0, 0, 8, 0);
+        mSelectedFilesSizeLabel->hide();
+        mLayout->addWidget(mSelectedFilesSizeLabel);
+
         mAltSpeedLimitsButton = new QToolButton(this);
         mAltSpeedLimitsButton->setToolButtonStyle(Qt::ToolButtonIconOnly);
         mAltSpeedLimitsAction = altSpeedLimitsAction;
@@ -229,6 +234,18 @@ namespace tremotesf {
         const bool enabled = mAltSpeedLimitsAction->isChecked();
         mAltSpeedLimitsAction->setIcon(QIcon::fromTheme(enabled ? "tremotesf-slow-mode"_L1 : "tremotesf-fast-mode"_L1));
         mAltSpeedLimitsButton->setAutoRaise(!enabled);
+    }
+
+    void MainWindowStatusBar::setSelectedFilesSize(std::optional<qint64> size) {
+        if (!size.has_value()) {
+            mSelectedFilesSizeLabel->hide();
+            return;
+        }
+        //: Status bar text, %1 is the total size of the files selected in the files tab
+        mSelectedFilesSizeLabel->setText(
+            qApp->translate("tremotesf", "Selected files: %1").arg(formatutils::formatByteSize(*size))
+        );
+        mSelectedFilesSizeLabel->show();
     }
 
     StatusBarSeparator::StatusBarSeparator(QWidget* parent) : QWidget(parent) {

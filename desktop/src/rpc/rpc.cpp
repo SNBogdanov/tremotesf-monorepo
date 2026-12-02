@@ -4,8 +4,11 @@
 
 #include "rpc.h"
 
+#include <utility>
+
 #include <QCoreApplication>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QHostAddress>
 #include <QHostInfo>
@@ -681,9 +684,19 @@ namespace tremotesf {
             if (torrent) {
                 // The response reports the resulting path; the views need the file id, which is the
                 // index of the file that was renamed, so the row can be renamed in place.
-                const auto newPathFromResponse = response.arguments.value("path"_L1).toString();
-                if (!newPathFromResponse.isEmpty()) {
-                    torrent->applyFileRename(filePath, newPathFromResponse);
+                auto newPath = response.arguments.value("path"_L1).toString();
+                if (newPath.isEmpty()) {
+                    // Some servers only report the new base name: rebuild the path from the old one.
+                    const auto newNameFromResponse = response.arguments.value("name"_L1).toString();
+                    if (!newNameFromResponse.isEmpty()) {
+                        const auto directory = QFileInfo(filePath).path();
+                        newPath = (directory.isEmpty() || directory == "."_L1)
+                                      ? newNameFromResponse
+                                      : directory + u'/' + newNameFromResponse;
+                    }
+                }
+                if (!newPath.isEmpty()) {
+                    torrent->applyFileRename(filePath, newPath);
                 }
                 // Re-read the file list so that the torrent's own file paths (used by the next
                 // rename, the archive dialog and the property tabs) are not left stale.
@@ -931,6 +944,9 @@ namespace tremotesf {
             break;
         case ConnectionState::Connected: {
             info().log("Connected");
+            // The first torrent list after connecting is a full re-fetch of the existing torrents,
+            // not a series of additions.
+            mFirstTorrentsFetch = true;
             break;
         }
         }
@@ -1005,6 +1021,9 @@ namespace tremotesf {
         std::vector<std::pair<int, int>> removedIndexRanges{};
         std::vector<std::pair<int, int>> changedIndexRanges{};
         int addedCount{};
+        // The first list fetch right after connecting creates every torrent anew, which must not be
+        // reported as "torrent added".
+        bool suppressAddedNotifications{};
 
     protected:
         std::vector<NewTorrent>::iterator
@@ -1063,7 +1082,7 @@ namespace tremotesf {
             } else {
                 torrent = std::make_unique<Torrent>(newTorrent.id, newTorrent.json.toObject(), &mRpc);
             }
-            if (mRpc.isConnected()) {
+            if (mRpc.isConnected() && !suppressAddedNotifications) {
                 emit mRpc.torrentAdded(torrent.get());
             }
             return torrent;
@@ -1085,6 +1104,7 @@ namespace tremotesf {
         if (!response.success) co_return;
 
         TorrentsListUpdater updater(*this);
+        updater.suppressAddedNotifications = std::exchange(mFirstTorrentsFetch, false);
         {
             const QJsonArray torrentsJsons = response.arguments.value("torrents"_L1).toArray();
             std::vector<NewTorrent> newTorrents{};

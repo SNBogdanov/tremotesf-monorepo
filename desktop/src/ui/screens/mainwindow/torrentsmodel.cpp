@@ -177,6 +177,13 @@ namespace tremotesf {
             case Column::SecondsSeeding:
                 return formatutils::formatElapsedTime(static_cast<int>(torrent->data().secondsSeeding))
                     .value_or(QString{});
+            case Column::WantedCompletedSize: {
+                const auto& torrentData = torrent->data();
+                if (mRpc->serverSettings()->data().hasForkFeature(QLatin1String("wanted_sizes/v1"))) {
+                    return formatutils::formatByteSize(torrentData.wantedCompletedSize);
+                }
+                return formatutils::formatByteSize(torrentData.completedSize);
+            }
             case Column::Status: {
                 switch (torrent->data().status) {
                 case TorrentData::Status::Paused:
@@ -369,6 +376,11 @@ namespace tremotesf {
                 return torrent->data().sizeWhenDone;
             case Column::SecondsSeeding:
                 return torrent->data().secondsSeeding;
+            case Column::WantedCompletedSize:
+                if (mRpc->serverSettings()->data().hasForkFeature(QLatin1String("wanted_sizes/v1"))) {
+                    return torrent->data().wantedCompletedSize;
+                }
+                return torrent->data().completedSize;
             default:
                 return data(index, Qt::DisplayRole);
             }
@@ -470,6 +482,9 @@ namespace tremotesf {
         case Column::SecondsSeeding:
             //: Torrents list column name, time the torrent has spent seeding
             return qApp->translate("tremotesf", "Seeding Time");
+        case Column::WantedCompletedSize:
+            //: Torrents list column name, total size of the wanted files that are fully downloaded
+            return qApp->translate("tremotesf", "Selected completed size");
         default:
             return {};
         }

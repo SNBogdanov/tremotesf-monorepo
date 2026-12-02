@@ -164,6 +164,12 @@ namespace tremotesf {
 
         QObject::connect(mModel, &BaseTorrentFilesModel::modelReset, this, &TorrentFilesView::onModelReset);
         QObject::connect(this, &TorrentFilesView::customContextMenuRequested, this, &TorrentFilesView::showContextMenu);
+        QObject::connect(
+            selectionModel(),
+            &QItemSelectionModel::selectionChanged,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
 
         onModelReset();
     }
@@ -177,16 +183,38 @@ namespace tremotesf {
                 expand(mProxyModel->index(0, 0));
             }
         }
+        emit selectedFilesSizeChanged(std::nullopt);
+    }
+
+    void TorrentFilesView::updateSelectedFilesSize() {
+        const auto selectedRows = selectionModel()->selectedRows();
+        if (selectedRows.isEmpty()) {
+            emit selectedFilesSizeChanged(std::nullopt);
+            return;
+        }
+        qint64 size = 0;
+        for (const auto& index : selectedRows) {
+            const auto source = mProxyModel->mapToSource(index);
+            if (const auto* entry = static_cast<const TorrentFilesModelEntry*>(source.internalPointer())) {
+                size += entry->size();
+            }
+        }
+        emit selectedFilesSizeChanged(size);
     }
 
     void TorrentFilesView::showContextMenu(QPoint pos) {
-        if (!indexAt(pos).isValid()) {
-            return;
-        }
-
-        const QModelIndexList sourceIndexes(mProxyModel->sourceIndexes(selectionModel()->selectedRows()));
-
         QMenu contextMenu;
+        if (indexAt(pos).isValid()) {
+            showFileActionsMenu(contextMenu);
+            contextMenu.addSeparator();
+        }
+        contextMenu.addAction(qApp->translate("tremotesf", "Expand All"), this, &QTreeView::expandAll);
+        contextMenu.addAction(qApp->translate("tremotesf", "Collapse All"), this, &QTreeView::collapseAll);
+        contextMenu.exec(viewport()->mapToGlobal(pos));
+    }
+
+    void TorrentFilesView::showFileActionsMenu(QMenu& contextMenu) {
+        const QModelIndexList sourceIndexes(mProxyModel->sourceIndexes(selectionModel()->selectedRows()));
 
         if (!mLocalFile) {
             bool show = true;
@@ -366,7 +394,5 @@ namespace tremotesf {
                 }
             }
         }
-
-        contextMenu.exec(viewport()->mapToGlobal(pos));
     }
 }

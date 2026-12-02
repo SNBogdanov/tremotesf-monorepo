@@ -6,6 +6,7 @@
 #define TREMOTESF_TORRENTPROPERTIESWIDGET_H
 
 #include <functional>
+#include <optional>
 
 #include <QFont>
 #include <QTabWidget>
@@ -59,6 +60,8 @@ namespace tremotesf {
         QFont mBaseFont{};
     signals:
         void hasTorrentChanged(bool hasTorrent);
+        /// Total size of the files selected in the files tab, or nullopt when nothing is selected.
+        void selectedFilesSizeChanged(std::optional<qint64> size);
     };
 }
 

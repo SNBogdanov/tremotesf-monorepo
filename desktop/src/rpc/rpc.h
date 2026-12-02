@@ -321,6 +321,9 @@ namespace tremotesf {
 
         ServerSettings* mServerSettings{};
         std::vector<std::unique_ptr<Torrent>> mTorrents{};
+        // True until the first torrent list after connecting is processed: those torrents are not
+        // newly added, they are only re-fetched.
+        bool mFirstTorrentsFetch{};
         ServerStats* mServerStats{};
         std::unique_ptr<ScriptJobsManager> mScriptJobsManager{};
 

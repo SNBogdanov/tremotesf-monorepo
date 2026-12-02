@@ -215,6 +215,11 @@ Dialog confirmation button</extracomment>
         <translation>Торрент завершен</translation>
     </message>
     <message>
+        <source>%1 (%2)</source>
+        <extracomment>Notification title, %1 is the notification title and %2 is the profile name</extracomment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
         <source>Network</source>
         <extracomment>&quot;Network&quot; server settings page</extracomment>
         <translation>Сеть</translation>
@@ -1821,6 +1826,24 @@ Peers list column title</extracomment>
         <source>Seeding Time</source>
         <extracomment>Torrents list column name, time the torrent has spent seeding</extracomment>
         <translation>Время раздачи</translation>
+    </message>
+    <message>
+        <source>Selected completed size</source>
+        <extracomment>Torrents list column name, total size of the wanted files that are fully downloaded</extracomment>
+        <translation>Готово из выбранного</translation>
+    </message>
+    <message>
+        <source>Selected files: %1</source>
+        <extracomment>Status bar text, %1 is the total size of the files selected in the files tab</extracomment>
+        <translation>Выбранные файлы: %1</translation>
+    </message>
+    <message>
+        <source>Expand All</source>
+        <translation>Развернуть всё</translation>
+    </message>
+    <message>
+        <source>Collapse All</source>
+        <translation>Свернуть всё</translation>
     </message>
     <message>
         <source>Selected size</source>

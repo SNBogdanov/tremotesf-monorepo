@@ -81,6 +81,13 @@ namespace tremotesf {
         mBaseFont = font();
         setEnabled(false);
 
+        QObject::connect(
+            mFilesView,
+            &TorrentFilesView::selectedFilesSizeChanged,
+            this,
+            &TorrentPropertiesWidget::selectedFilesSizeChanged
+        );
+
         setupDetailsTab(horizontalDetails);
 
         auto filesTab = new QWidget(this);
@@ -372,28 +379,30 @@ namespace tremotesf {
                 errorLabel->setText(mTorrent->data().errorString);
 
                 totalSizeLabel->setText(formatutils::formatByteSize(mTorrent->data().totalSize));
-                // Prefer the server's own wanted sizes. Without them, sizeWhenDone cannot be used
-                // for the wanted size: it is the size the torrent will have once the download
-                // finishes and includes the bytes already downloaded for unwanted files, so the
-                // wanted files are summed instead while their list is loaded.
+                // Prefer the server's wanted size. Without it, sizeWhenDone cannot be used for the
+                // wanted size: it is the size the torrent will have once the download finishes and
+                // also counts the bytes already downloaded for unwanted files.
                 const auto& torrentData = mTorrent->data();
                 const auto& files = mTorrent->files();
-                qint64 wantedFilesSize = 0;
-                qint64 completedFilesSize = 0;
-                if (mRpc->serverSettings()->data().hasForkFeature("wanted_sizes/v1"_L1)) {
-                    wantedFilesSize = torrentData.wantedSize;
-                    completedFilesSize = torrentData.wantedCompletedSize;
-                } else if (!files.empty()) {
+                const bool hasWantedSizes =
+                    mRpc->serverSettings()->data().hasForkFeature("wanted_sizes/v1"_L1);
+                // The server reports both the wanted size and the size of the fully completed wanted
+                // files; compute them from the file list only for servers without that feature.
+                qint64 wantedFilesSize = hasWantedSizes ? torrentData.wantedSize : 0;
+                qint64 completedFilesSize = hasWantedSizes ? torrentData.wantedCompletedSize : 0;
+                if (!hasWantedSizes) {
                     for (const auto& file : files) {
-                        if (file.wanted) {
-                            wantedFilesSize += file.size;
-                            if (file.size > 0 && file.completedSize >= file.size) {
-                                completedFilesSize += file.size;
-                            }
+                        if (!file.wanted) {
+                            continue;
+                        }
+                        wantedFilesSize += file.size;
+                        if (file.size > 0 && file.completedSize >= file.size) {
+                            completedFilesSize += file.size;
                         }
                     }
-                } else {
-                    wantedFilesSize = torrentData.sizeWhenDone;
+                    if (files.empty()) {
+                        wantedFilesSize = torrentData.sizeWhenDone;
+                    }
                 }
                 wantedSizeLabel->setText(formatutils::formatByteSize(wantedFilesSize));
                 completedSizeLabel->setText(formatutils::formatByteSize(completedFilesSize));

@@ -27,6 +27,7 @@ namespace tremotesf {
         void fallbackToSystemTrayIcon(const QString& title, const QString& message);
 
     private:
+        static QString notificationTitle(const QString& title);
         void onConnected(const Rpc* rpc);
         void onDisconnected(const Rpc* rpc);
         void showFinishedTorrentsNotification(const QStringList& torrentNames);

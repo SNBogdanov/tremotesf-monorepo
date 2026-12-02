@@ -329,6 +329,7 @@ namespace tremotesf {
 
             auto* const statusBar = new MainWindowStatusBar(mViewModel.rpc(), mAltSpeedLimitsAction, mWindow);
             mWindow->setStatusBar(statusBar);
+            connectTorrentPropertiesToStatusBar();
             if (!Settings::instance()->get_statusBarVisible()) {
                 statusBar->hide();
             }
@@ -1390,6 +1391,7 @@ namespace tremotesf {
 
             mTorrentPropertiesWidget->deleteLater();
             mTorrentPropertiesWidget = nullptr;
+            connectTorrentPropertiesToStatusBar();
         }
 
         void useTorrentPropertiesWidget() {
@@ -1424,6 +1426,25 @@ namespace tremotesf {
                 &QItemSelectionModel::currentChanged,
                 mTorrentPropertiesWidget,
                 updateCurrentTorrent
+            );
+            connectTorrentPropertiesToStatusBar();
+        }
+
+        void connectTorrentPropertiesToStatusBar() {
+            auto* const bar = qobject_cast<MainWindowStatusBar*>(mWindow->statusBar());
+            if (!bar) {
+                return;
+            }
+            if (!mTorrentPropertiesWidget) {
+                bar->setSelectedFilesSize(std::nullopt);
+                return;
+            }
+            QObject::connect(
+                mTorrentPropertiesWidget,
+                &TorrentPropertiesWidget::selectedFilesSizeChanged,
+                bar,
+                &MainWindowStatusBar::setSelectedFilesSize,
+                Qt::UniqueConnection
             );
         }
 

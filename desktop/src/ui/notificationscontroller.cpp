@@ -11,10 +11,22 @@
 #include "rpc/rpc.h"
 #include "rpc/servers.h"
 #include "settings.h"
+#include "startup/appprofile.h"
 
 namespace tremotesf {
     void NotificationsController::showNotification(const QString& title, const QString& message) {
-        fallbackToSystemTrayIcon(title, message);
+        fallbackToSystemTrayIcon(notificationTitle(title), message);
+    }
+
+    QString NotificationsController::notificationTitle(const QString& title) {
+        // With several instances running (one per profile) the notification must tell which one
+        // sent it: the window title shows the profile too.
+        const auto& profile = profileName();
+        if (profile.isEmpty()) {
+            return title;
+        }
+        //: Notification title, %1 is the notification title and %2 is the profile name
+        return qApp->translate("tremotesf", "%1 (%2)").arg(title, profile);
     }
 
     NotificationsController::NotificationsController(QSystemTrayIcon* trayIcon, const Rpc* rpc, QObject* parent)

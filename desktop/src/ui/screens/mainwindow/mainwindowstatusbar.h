@@ -5,6 +5,8 @@
 #ifndef TREMOTESF_MAINWINDOWSTATUSBAR_H
 #define TREMOTESF_MAINWINDOWSTATUSBAR_H
 
+#include <optional>
+
 #include <QStatusBar>
 
 class QHBoxLayout;
@@ -23,6 +25,10 @@ namespace tremotesf {
     public:
         explicit MainWindowStatusBar(const Rpc* rpc, QAction* altSpeedLimitsAction, QWidget* parent = nullptr);
 
+        /// Shows the total size of the files selected in the properties' files tab, or hides the
+        /// label when nothing is selected.
+        void setSelectedFilesSize(std::optional<qint64> size);
+
     protected:
         bool event(QEvent* event) override;
 
@@ -40,6 +46,7 @@ namespace tremotesf {
         StatusBarSeparator* mFirstSeparator{};
         QLabel* mStatusLabel{};
         QLabel* mTemporaryFreeSpaceLabel{};
+        QLabel* mSelectedFilesSizeLabel{};
         QAction* mAltSpeedLimitsAction{};
     };
 

@@ -50,7 +50,8 @@ namespace tremotesf {
             ActivityDate,
             Id,
             WantedSize,
-            SecondsSeeding
+            SecondsSeeding,
+            WantedCompletedSize
         };
         Q_ENUM(Column)
 
