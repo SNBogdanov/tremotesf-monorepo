@@ -54,6 +54,27 @@ SPDX-License-Identifier: CC0-1.0
   <developer_name>Alexey Rochev</developer_name>
 
   <releases>
+    <release date="2026-12-08" version="3.0.6">
+      <description>
+        <p>Changed</p>
+        <ul>
+          <li>Connection settings are managed from the server options dialog, including switching and adding connections</li>
+          <li>Mounted directories moved to the server options dialog</li>
+          <li>Torrents list shows completion based on wanted files and right-aligns size columns</li>
+          <li>Directory filter shows free space in the directory next to the torrent count</li>
+          <li>Labels submenu with edit, add and remove actions; automatic priority reflects a mixed selection</li>
+          <li>Saving torrents to an archive goes in batches with a progress bar</li>
+          <li>Android torrent list uses the wanted files size and completion</li>
+        </ul>
+        <p>Fixed</p>
+        <ul>
+          <li>"Torrent added" notifications no longer appear after reconnecting</li>
+          <li>File renames no longer rebuild the file tree</li>
+          <li>Crash when switching connections while the script parameters page is present</li>
+          <li>Mouse wheel no longer changes connection fields</li>
+        </ul>
+      </description>
+    </release>
     <release date="2026-11-30" version="3.0.5">
       <description>
         <p>Changed</p>

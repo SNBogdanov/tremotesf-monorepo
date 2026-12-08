@@ -44,7 +44,7 @@ Android-устройство: SM-N975F (`RF8N30P85JJ`), adb `adb-RF8N30P85JJ-gTx
 - Все отладочные/промежуточные сборки идут с этой поднятой версией — то есть
   они **старше** последнего релиза на один патч.
 - Debug-сборки подписываются постоянным release-ключом
-  (`android/keystore.properties`, `keystore-release.jks`), имеют тот же
+  (`secrets/keystore.properties`, `secrets/keystore-release.jks`), имеют тот же
   `applicationId`, поэтому ставятся **поверх** установленной версии на Note
   без удаления и без потери данных.
 - Установка на Note:
@@ -60,8 +60,9 @@ Android-устройство: SM-N975F (`RF8N30P85JJ`), adb `adb-RF8N30P85JJ-gTx
 
 ## Release-подпись Android
 
-- Keystore: `android/keystore-release.jks` (gitignored).
-- Параметры: `android/keystore.properties` (gitignored).
+- Keystore: `secrets/keystore-release.jks` (gitignored).
+- Параметры: `secrets/keystore.properties` (gitignored, `storeFile` указывает на
+  `../secrets/keystore-release.jks` относительно `android/`).
 - Сертификат: `CN=Tremotesf, OU=Android, O=SNBogdanov, C=RU`,
   SHA-256 `D8:F8:EB:F7:C0:99:1A:68:64:64:C6:07:EC:D5:76:9E:28:16:DE:FC:63:A5:D9:E5:DC:58:29:88:08:7D:E3:D5`.
 - Бэкап ключа: `C:\Users\SERGEYBO\Documents\Projects\_opencode_tmp\tremotesf-release-keystore`.

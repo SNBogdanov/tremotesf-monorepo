@@ -247,6 +247,12 @@ private fun LazyItemScope.TorrentCard(
     selectionState: TremotesfMultiSelectionState<Torrent, Int>,
     onClick: () -> Unit
 ) {
+    // Prefer the size of the wanted files: sizeWhenDone includes bytes that were already
+    // downloaded for files that the user has unselected.
+    val totalSize = torrent.wantedSize ?: torrent.sizeWhenDone
+    val sourceCompletedSize = torrent.wantedValidSize ?: torrent.completedSize
+    val completedSize = if (sourceCompletedSize.bytes > totalSize.bytes) totalSize else sourceCompletedSize
+
     ElevatedCard(
         colors = CardDefaults.elevatedCardColors(
             containerColor = selectableBackground(selectionState.isSelected(torrent.id))
@@ -297,8 +303,8 @@ private fun LazyItemScope.TorrentCard(
                     TorrentInfoRow(
                         leftText = stringResource(
                             R.string.size_of_size,
-                            fileSizeFormatter.formatFileSize(torrent.completedSize),
-                            fileSizeFormatter.formatFileSize(torrent.sizeWhenDone)
+                            fileSizeFormatter.formatFileSize(completedSize),
+                            fileSizeFormatter.formatFileSize(totalSize)
                         ),
                         speed = torrent.downloadSpeed,
                         speedIcon = Icons.Filled.ArrowDownward,
@@ -320,7 +326,7 @@ private fun LazyItemScope.TorrentCard(
                         modifier = Modifier.padding(top = 2.dp)
                     )
                     LinearProgressIndicator(
-                        progress = { torrent.percentDone.toFloat() },
+                        progress = { torrent.progress.toFloat() },
                         modifier = Modifier
                             .padding(top = Dimens.SpacingSmall)
                             .fillMaxWidth(),
@@ -337,7 +343,7 @@ private fun LazyItemScope.TorrentCard(
                         Text(
                             text = stringResource(
                                 R.string.progress_string,
-                                formatTorrentProgress(torrent.percentDone, progressFormatter)
+                                formatTorrentProgress(torrent.progress, progressFormatter)
                             ),
                             maxLines = 1,
                             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
@@ -470,7 +476,7 @@ private fun LazyItemScope.TorrentCompactListItem(
                         } else {
                             R.string.progress_string
                         },
-                        formatTorrentProgress(torrent.percentDone, progressFormatter)
+                        formatTorrentProgress(torrent.progress, progressFormatter)
                     )
                 )
             }

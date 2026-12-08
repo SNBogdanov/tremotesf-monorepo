@@ -16,6 +16,7 @@ import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonTransformingSerializer
 import kotlinx.serialization.json.jsonArray
@@ -36,16 +37,38 @@ import kotlin.time.Duration
  * @throws RpcRequestError
  */
 suspend fun RpcClient.getTorrentsList(): List<Torrent> = performAllTorrentsRequest(
-    objectsFormatRequestBody = TORRENTS_LIST_OBJECTS_REQUEST,
-    tableFormatRequestBody = TORRENTS_LIST_TABLE_REQUEST,
+    objectsFormatRequestBody = if (serverCapabilities?.supportsWantedSizes == true) {
+        TORRENTS_LIST_OBJECTS_REQUEST
+    } else {
+        TORRENTS_LIST_OBJECTS_REQUEST_WITHOUT_WANTED_SIZES
+    },
+    tableFormatRequestBody = if (serverCapabilities?.supportsWantedSizes == true) {
+        TORRENTS_LIST_TABLE_REQUEST
+    } else {
+        TORRENTS_LIST_TABLE_REQUEST_WITHOUT_WANTED_SIZES
+    },
     callerContext = "getTorrentsList"
 )
 
-private val FIELDS = Torrent.serializer().descriptor.elementNames.toList()
+private val FIELDS = Torrent.serializer().descriptor.elementNames.toList().map { field ->
+    // The daemon's canonical name is snake_case; the serializer name is used for JSON responses.
+    if (field == "wantedValidSize") "wanted_valid_size" else field
+}
+private val FIELDS_WITHOUT_WANTED_SIZES = FIELDS.filter { field ->
+    field != "wantedSize" && field != "wanted_valid_size"
+}
 private val TORRENTS_LIST_OBJECTS_REQUEST =
     createStaticRpcRequestBody(RpcMethod.TorrentGet, AllTorrentsRequestArguments(FIELDS, table = false))
 private val TORRENTS_LIST_TABLE_REQUEST =
     createStaticRpcRequestBody(RpcMethod.TorrentGet, AllTorrentsRequestArguments(FIELDS, table = true))
+private val TORRENTS_LIST_OBJECTS_REQUEST_WITHOUT_WANTED_SIZES = createStaticRpcRequestBody(
+    RpcMethod.TorrentGet,
+    AllTorrentsRequestArguments(FIELDS_WITHOUT_WANTED_SIZES, table = false)
+)
+private val TORRENTS_LIST_TABLE_REQUEST_WITHOUT_WANTED_SIZES = createStaticRpcRequestBody(
+    RpcMethod.TorrentGet,
+    AllTorrentsRequestArguments(FIELDS_WITHOUT_WANTED_SIZES, table = true)
+)
 
 @Immutable
 @Serializable
@@ -84,6 +107,11 @@ data class Torrent(
     val leftUntilDone: FileSize,
     @SerialName("sizeWhenDone")
     override val sizeWhenDone: FileSize,
+    @SerialName("wantedSize")
+    val wantedSize: FileSize? = null,
+    @SerialName("wantedValidSize")
+    @JsonNames("wanted_valid_size")
+    val wantedValidSize: FileSize? = null,
     @SerialName("uploadedEver")
     val totalUploaded: FileSize,
     @SerialName("rateDownload")
@@ -111,6 +139,22 @@ data class Torrent(
     override val isFinished: Boolean get() = leftUntilDone.bytes == 0L && !status.isPostProcessing
     val isDownloadingStalled: Boolean get() = peersSendingToUsCount == 0 && webSeedersSendingToUsCount == 0
     val isSeedingStalled: Boolean get() = peersGettingFromUsCount == 0
+
+    /**
+     * Completion based on the wanted files, when the server reports the valid bytes among them.
+     * Otherwise falls back to the server's percentDone which includes already downloaded bytes of
+     * unwanted files.
+     */
+    val progress: Double
+        get() {
+            val wantedSize = wantedSize
+            val wantedValidSize = wantedValidSize
+            return if (wantedSize != null && wantedValidSize != null && wantedSize.bytes > 0) {
+                (wantedValidSize.bytes.toDouble() / wantedSize.bytes.toDouble()).coerceIn(0.0, 1.0)
+            } else {
+                percentDone
+            }
+        }
 
     @Serializable(Error.Serializer::class)
     enum class Error(override val rpcValue: Int) : RpcEnum {

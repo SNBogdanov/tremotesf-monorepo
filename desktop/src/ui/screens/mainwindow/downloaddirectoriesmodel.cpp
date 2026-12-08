@@ -7,10 +7,13 @@
 #include <algorithm>
 
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QIcon>
 
+#include "formatutils.h"
 #include "rpc/pathutils.h"
 #include "rpc/rpc.h"
+#include "rpc/servers.h"
 #include "rpc/torrent.h"
 #include "rpc/serversettings.h"
 #include "ui/itemmodels/modelutils.h"
@@ -48,6 +51,13 @@ namespace tremotesf {
             //: Filter option of torrents list's download directory filter. %1 is download directory, %L2 is number of torrents with that download directory
             const auto& text =
                 mDisplayFullDownloadDirectoryPath ? item.displayDirectory : lastPathSegment(item.directory);
+            if (item.freeSpace.has_value()) {
+                //: Filter option of torrents list's download directory filter. %1 is download directory, %L2 is number of torrents, %3 is free space in that directory
+                return qApp->translate("tremotesf", "%1 (%L2, %3 free)")
+                    .arg(text)
+                    .arg(item.torrents)
+                    .arg(formatutils::formatByteSize(*item.freeSpace));
+            }
             return qApp->translate("tremotesf", "%1 (%L2)").arg(text).arg(item.torrents);
         }
         case Qt::ToolTipRole:
@@ -116,6 +126,17 @@ namespace tremotesf {
     };
 
     void DownloadDirectoriesModel::update() {
+        if (!rpc()) {
+            return;
+        }
+
+        const QString serverName = Servers::instance()->currentServerName();
+        const auto cacheKey = [&serverName](const QString& directory) { return serverName + u'\n' + directory; };
+        const auto cachedFreeSpace = [&](const QString& directory) -> std::optional<qint64> {
+            const auto found = mFreeSpaceCache.constFind(cacheKey(directory));
+            return found != mFreeSpaceCache.cend() ? found->value : std::nullopt;
+        };
+
         std::vector<DirectoryItem> directories;
         directories.push_back({.torrents = rpc()->torrentsCount()});
         for (const auto& torrent : rpc()->torrents()) {
@@ -125,7 +146,8 @@ namespace tremotesf {
                 directories.push_back(
                     {.directory = directory,
                      .displayDirectory = toNativeSeparators(directory, rpc()->serverSettings()->data().pathOs),
-                     .torrents = 1}
+                     .torrents = 1,
+                     .freeSpace = cachedFreeSpace(directory)}
                 );
             } else {
                 ++(found->torrents);
@@ -134,5 +156,52 @@ namespace tremotesf {
 
         DownloadDirectoriesModelUpdater updater(*this);
         updater.update(mDirectories, std::move(directories));
+        requestFreeSpaces();
+    }
+
+    void DownloadDirectoriesModel::requestFreeSpaces() {
+        if (!rpc() || !rpc()->isConnected()) {
+            return;
+        }
+
+        constexpr qint64 refreshIntervalMs = 60 * 1000;
+        const QString serverName = Servers::instance()->currentServerName();
+        const auto now = QDateTime::currentDateTime();
+        Rpc* const requestRpc = rpc();
+
+        for (const auto& item : mDirectories) {
+            if (item.directory.isEmpty()) {
+                continue;
+            }
+            const QString key = serverName + u'\n' + item.directory;
+            if (mPendingFreeSpaceRequests.contains(key)) {
+                continue;
+            }
+            const auto cached = mFreeSpaceCache.constFind(key);
+            if (cached != mFreeSpaceCache.cend() && cached->requestedAt.isValid()
+                && cached->requestedAt.msecsTo(now) < refreshIntervalMs) {
+                continue;
+            }
+
+            mPendingFreeSpaceRequests.insert(key);
+            requestRpc->requestFreeSpaceForPath(
+                item.directory,
+                this,
+                [this, requestRpc, key, directory = item.directory](std::optional<qint64> freeSpace) {
+                    mPendingFreeSpaceRequests.remove(key);
+                    if (rpc() != requestRpc) {
+                        return;
+                    }
+                    mFreeSpaceCache.insert(key, {.value = freeSpace, .requestedAt = QDateTime::currentDateTime()});
+                    const auto found = std::ranges::find(mDirectories, directory, &DirectoryItem::directory);
+                    if (found == mDirectories.end()) {
+                        return;
+                    }
+                    found->freeSpace = freeSpace;
+                    const auto modelIndex = index(static_cast<int>(found - mDirectories.begin()));
+                    emit dataChanged(modelIndex, modelIndex, {Qt::DisplayRole});
+                }
+            );
+        }
     }
 }

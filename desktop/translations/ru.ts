@@ -220,6 +220,20 @@ Dialog confirmation button</extracomment>
         <translation>%1 (%2)</translation>
     </message>
     <message>
+        <source>Connection:</source>
+        <translation>Подключение:</translation>
+    </message>
+    <message>
+        <source>Remove Server</source>
+        <extracomment>Dialog title</extracomment>
+        <translation>Удаление сервера</translation>
+    </message>
+    <message>
+        <source>Are you sure you want to remove this server?</source>
+        <extracomment>Confirmation message</extracomment>
+        <translation>Удалить это подключение?</translation>
+    </message>
+    <message>
         <source>Network</source>
         <extracomment>&quot;Network&quot; server settings page</extracomment>
         <translation>Сеть</translation>
@@ -914,6 +928,32 @@ Tracker&apos;s context menu item</extracomment>
         <source>Edi&amp;t Labels</source>
         <extracomment>Torrent&apos;s context menu item</extracomment>
         <translation>Редактировать &amp;метки</translation>
+    </message>
+    <message>
+        <source>Add Labels...</source>
+        <extracomment>Torrent&apos;s context menu item</extracomment>
+        <translation>Добавить метки...</translation>
+    </message>
+    <message>
+        <source>Remove Labels...</source>
+        <extracomment>Torrent&apos;s context menu item</extracomment>
+        <translation>Удалить метки...</translation>
+    </message>
+    <message>
+        <source>Add Labels</source>
+        <translation>Добавление меток</translation>
+    </message>
+    <message>
+        <source>Remove Labels</source>
+        <translation>Удаление меток</translation>
+    </message>
+    <message>
+        <source>Enter labels to add (comma-separated):</source>
+        <translation>Введите метки для добавления (через запятую):</translation>
+    </message>
+    <message>
+        <source>Enter labels to remove (comma-separated):</source>
+        <translation>Введите метки для удаления (через запятую):</translation>
     </message>
     <message>
         <source>&amp;Open</source>
@@ -2131,6 +2171,11 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
         <translation>%1 (%L2)</translation>
     </message>
     <message>
+        <source>%1 (%L2, %3 free)</source>
+        <extracomment>Filter option of torrents list&apos;s download directory filter. %1 is download directory, %L2 is number of torrents with that download directory, %3 is free space in that directory</extracomment>
+        <translation>%1 (%L2, свободно %3)</translation>
+    </message>
+    <message>
         <source>This directory does not exist</source>
         <translation>Этого каталога не существует</translation>
     </message>
@@ -3036,6 +3081,10 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
     <message>
         <source>Some entries failed to archive:</source>
         <translation>Некоторые записи не удалось сохранить в архив:</translation>
+    </message>
+    <message>
+        <source>Saving torrents to archive...</source>
+        <translation>Сохранение торрентов в архив…</translation>
     </message>
     <message>
         <source>%1: failed to save</source>

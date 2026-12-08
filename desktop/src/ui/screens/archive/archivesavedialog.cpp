@@ -44,6 +44,8 @@ using namespace Qt::StringLiterals;
 
 namespace tremotesf {
     namespace {
+        constexpr qsizetype saveBatchSize = 10;
+
         QVector<QPair<QString, QVector<int>>>
         groupByArchive(const QVector<QPointer<Torrent>>& torrents, const QStringList& archiveNames) {
             QVector<QPair<QString, QVector<int>>> groups{};
@@ -281,44 +283,16 @@ namespace tremotesf {
             }
         }
 
-        QJsonArray ids;
+        QVector<int> ids{};
+        ids.reserve(static_cast<qsizetype>(mTorrentIds.size()));
         for (const int id : mTorrentIds) {
-            ids.append(id);
+            ids.push_back(id);
         }
 
-        updateUiEnabled(false);
-        mRpc->requestArchive(
-            QJsonObject{
-                {u"action"_s, "save"_L1},
-                {u"archive"_s, archiveName},
-                {u"ids"_s, ids},
-                {u"delete_local_data"_s, mDeleteLocalDataCheckBox->isChecked()},
-                {u"overwrite"_s, mOverwriteCheckBox->isChecked()},
-            },
-            this,
-            [this, archiveName](ArchiveResponse response) {
-                updateUiEnabled(true);
-                if (!response.success) {
-                    QMessageBox::critical(
-                        this,
-                        windowTitle(),
-                        //: Error message
-                        qApp->translate("tremotesf", "Failed to save torrents to archive.")
-                    );
-                    return;
-                }
-
-                const int saved = response.arguments.value("saved"_L1).toInt();
-                QStringList errorsList;
-                const QJsonArray errors = response.arguments.value("errors"_L1).toArray();
-                for (const auto& errorValue : errors) {
-                    const QJsonObject error = errorValue.toObject();
-                    errorsList.push_back(QStringLiteral("#%1: %2")
-                                             .arg(error.value("id"_L1).toInt())
-                                             .arg(error.value("error"_L1).toString()));
-                }
-
-                if (errorsList.isEmpty()) {
+        saveGroups(
+            {{archiveName, std::move(ids)}},
+            [this, archiveName](int saved, const QStringList& errors) {
+                if (errors.isEmpty()) {
                     QMessageBox::information(
                         this,
                         windowTitle(),
@@ -339,7 +313,7 @@ namespace tremotesf {
                             saved
                         )
                             .arg(archiveName),
-                        errorsList
+                        errors
                     );
                 }
             }
@@ -611,70 +585,134 @@ namespace tremotesf {
     }
 
     void ArchiveSaveDialog::performSave(const QVector<QPair<QString, QVector<int>>>& groups) {
-        struct State {
-            int pending{};
-            int saved{};
-            QStringList errors{};
-        };
-        auto state = std::make_shared<State>();
-        state->pending = static_cast<int>(groups.size());
-
-        updateUiEnabled(false);
-        for (const auto& [archiveName, torrentIds] : groups) {
-            QJsonArray ids;
-            for (const int id : torrentIds) {
-                ids.append(id);
+        saveGroups(groups, [this](int saved, const QStringList& errors) {
+            if (errors.isEmpty()) {
+                QMessageBox::information(
+                    this,
+                    windowTitle(),
+                    qApp->translate("tremotesf", "Archived %n torrent(s) to archive(s).", nullptr, saved)
+                );
+                accept();
+            } else {
+                showScrollableMessage(
+                    this,
+                    windowTitle(),
+                    qApp->translate("tremotesf", "Some entries failed to archive:"),
+                    errors
+                );
             }
-            mRpc->requestArchive(
-                QJsonObject{
-                    {u"action"_s, "save"_L1},
-                    {u"archive"_s, archiveName},
-                    {u"ids"_s, ids},
-                    {u"delete_local_data"_s, mDeleteLocalDataCheckBox->isChecked()},
-                    {u"overwrite"_s, mOverwriteCheckBox->isChecked()},
-                },
-                this,
-                [this, state, archiveName](ArchiveResponse response) {
-                    if (!response.success) {
-                        state->errors.push_back(qApp->translate("tremotesf", "%1: failed to save").arg(archiveName));
-                    } else {
-                        state->saved += response.arguments.value("saved"_L1).toInt();
-                        const QJsonArray errors = response.arguments.value("errors"_L1).toArray();
-                        for (const auto& errorValue : errors) {
-                            const QJsonObject error = errorValue.toObject();
-                            state->errors.push_back(QStringLiteral("%1: #%2: %3")
-                                                        .arg(archiveName)
-                                                        .arg(error.value("id"_L1).toInt())
-                                                        .arg(error.value("error"_L1).toString()));
-                        }
-                    }
-                    --state->pending;
-                    if (state->pending == 0) {
-                        updateUiEnabled(true);
-                        if (state->errors.isEmpty()) {
-                            QMessageBox::information(
-                                this,
-                                windowTitle(),
-                                qApp->translate(
-                                    "tremotesf",
-                                    "Archived %n torrent(s) to archive(s).",
-                                    nullptr,
-                                    state->saved
-                                )
-                            );
-                            accept();
-                        } else {
-                            showScrollableMessage(
-                                this,
-                                windowTitle(),
-                                qApp->translate("tremotesf", "Some entries failed to archive:"),
-                                state->errors
-                            );
-                        }
+        });
+    }
+
+    void ArchiveSaveDialog::saveGroups(
+        const QVector<QPair<QString, QVector<int>>>& groups,
+        std::function<void(int saved, const QStringList& errors)> onFinished
+    ) {
+        mSaveState = std::make_unique<SaveState>();
+        for (const auto& [archiveName, torrentIds] : groups) {
+            for (const int id : torrentIds) {
+                mSaveState->items.push_back(SaveItem{.archiveName = archiveName, .torrentId = id});
+            }
+        }
+        mSaveState->onFinished = std::move(onFinished);
+
+        if (mSaveState->items.isEmpty()) {
+            finishSave();
+            return;
+        }
+
+        mSaveAborted = false;
+        updateUiEnabled(false);
+        mStatusLabel->setText(qApp->translate("tremotesf", "Saving torrents to archive..."));
+        mStatusLabel->setVisible(true);
+        mProgress->setRange(0, static_cast<int>(mSaveState->items.size()));
+        mProgress->setValue(0);
+        mProgress->setVisible(true);
+        saveNextBatch();
+    }
+
+    void ArchiveSaveDialog::saveNextBatch() {
+        if (!mSaveState || mSaveAborted) {
+            return;
+        }
+
+        auto& state = *mSaveState;
+        if (state.index >= state.items.size()) {
+            finishSave();
+            return;
+        }
+
+        const QString archiveName = state.items[state.index].archiveName;
+        QJsonArray ids{};
+        qsizetype batchSize = 0;
+        while (state.index + batchSize < state.items.size()
+               && state.items[state.index + batchSize].archiveName == archiveName && batchSize < saveBatchSize) {
+            ids.append(state.items[state.index + batchSize].torrentId);
+            ++batchSize;
+        }
+
+        mRpc->requestArchive(
+            QJsonObject{
+                {u"action"_s, "save"_L1},
+                {u"archive"_s, archiveName},
+                {u"ids"_s, ids},
+                {u"delete_local_data"_s, mDeleteLocalDataCheckBox->isChecked()},
+                {u"overwrite"_s, mOverwriteCheckBox->isChecked()},
+            },
+            this,
+            [this, archiveName, batchSize](ArchiveResponse response) {
+                if (!mSaveState || mSaveAborted) {
+                    return;
+                }
+
+                auto& state = *mSaveState;
+                if (!response.success) {
+                    state.errors.push_back(qApp->translate("tremotesf", "%1: failed to save").arg(archiveName));
+                } else {
+                    state.saved += response.arguments.value("saved"_L1).toInt();
+                    const QJsonArray errors = response.arguments.value("errors"_L1).toArray();
+                    for (const auto& errorValue : errors) {
+                        const QJsonObject error = errorValue.toObject();
+                        state.errors.push_back(QStringLiteral("%1: #%2: %3")
+                                                   .arg(archiveName)
+                                                   .arg(error.value("id"_L1).toInt())
+                                                   .arg(error.value("error"_L1).toString()));
                     }
                 }
-            );
+
+                state.index += batchSize;
+                mProgress->setValue(static_cast<int>(state.index));
+
+                if (state.index < state.items.size()) {
+                    // Break the call stack in case a request completes synchronously.
+                    QMetaObject::invokeMethod(this, &ArchiveSaveDialog::saveNextBatch, Qt::QueuedConnection);
+                } else {
+                    finishSave();
+                }
+            }
+        );
+    }
+
+    void ArchiveSaveDialog::finishSave() {
+        if (!mSaveState) {
+            return;
         }
+
+        auto state = std::move(mSaveState);
+        mSaveAborted = true;
+        updateUiEnabled(true);
+        mProgress->setVisible(false);
+        mStatusLabel->setVisible(false);
+
+        if (state->onFinished) {
+            state->onFinished(state->saved, state->errors);
+        }
+    }
+
+    void ArchiveSaveDialog::reject() {
+        mSaveAborted = true;
+        mSaveState.reset();
+        QDialog::reject();
     }
 
     void ArchiveSaveDialog::updateUiEnabled(bool enabled) {

@@ -86,9 +86,7 @@ target_sources(tremotesf_objects
     ui/screens/archive/archivesavedialog.cpp
     ui/screens/archive/archiveutils.cpp
     ui/screens/archive/archiveviewdialog.cpp
-    ui/screens/connectionsettings/connectionsettingsdialog.cpp
     ui/screens/connectionsettings/servereditdialog.cpp
-    ui/screens/connectionsettings/serversmodel.cpp
     ui/screens/mainwindow/alltrackersmodel.cpp
     ui/screens/mainwindow/basetorrentsfilterssettingsmodel.cpp
     ui/screens/mainwindow/downloaddirectoriesmodel.cpp
@@ -215,9 +213,7 @@ target_sources(tremotesf_objects
     ui/screens/archive/archivesavedialog.h
     ui/screens/archive/archiveutils.h
     ui/screens/archive/archiveviewdialog.h
-    ui/screens/connectionsettings/connectionsettingsdialog.h
     ui/screens/connectionsettings/servereditdialog.h
-    ui/screens/connectionsettings/serversmodel.h
     ui/screens/mainwindow/alltrackersmodel.h
     ui/screens/mainwindow/basetorrentsfilterssettingsmodel.h
     ui/screens/mainwindow/downloaddirectoriesmodel.h

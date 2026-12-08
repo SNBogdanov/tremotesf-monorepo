@@ -245,6 +245,17 @@ namespace tremotesf {
 
     bool Servers::currentServerHasMountedDirectories() const { return !mCurrentServerMountedDirectories.empty(); }
 
+    void Servers::setCurrentServerMountedDirectories(std::vector<MountedDirectory> mountedDirectories) {
+        const QString current(currentServerName());
+        if (current.isEmpty()) {
+            return;
+        }
+        mSettings->beginGroup(current);
+        mSettings->setValue(mountedDirectoriesKey, MountedDirectory::toVariant(mountedDirectories));
+        mSettings->endGroup();
+        mCurrentServerMountedDirectories = std::move(mountedDirectories);
+    }
+
     QString Servers::fromLocalToRemoteDirectory(const QString& localPath, PathOs remotePathOs) {
         const auto localPathNormalized = normalizeLocalPathOrNetworkShareUrl(localPath);
         for (const auto& [localDirectory, remoteDirectory] : mCurrentServerMountedDirectories) {

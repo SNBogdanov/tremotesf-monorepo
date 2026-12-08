@@ -5,7 +5,12 @@
 #ifndef TREMOTESF_DOWNLOADDIRECTORIESMODEL_H
 #define TREMOTESF_DOWNLOADDIRECTORIESMODEL_H
 
+#include <optional>
 #include <vector>
+
+#include <QDateTime>
+#include <QHash>
+#include <QSet>
 
 #include "basetorrentsfilterssettingsmodel.h"
 
@@ -27,6 +32,7 @@ namespace tremotesf {
             QString directory{};
             QString displayDirectory{};
             int torrents{};
+            std::optional<qint64> freeSpace{};
         };
 
     protected:
@@ -34,8 +40,16 @@ namespace tremotesf {
 
     private:
         void update() override;
+        void requestFreeSpaces();
+
+        struct FreeSpaceCacheEntry {
+            std::optional<qint64> value{};
+            QDateTime requestedAt{};
+        };
 
         std::vector<DirectoryItem> mDirectories{};
+        QHash<QString, FreeSpaceCacheEntry> mFreeSpaceCache{};
+        QSet<QString> mPendingFreeSpaceRequests{};
         bool mDisplayFullDownloadDirectoryPath{};
     };
 }

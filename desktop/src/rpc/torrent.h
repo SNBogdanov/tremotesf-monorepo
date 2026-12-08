@@ -5,6 +5,7 @@
 #ifndef TREMOTESF_RPC_TORRENT_H
 #define TREMOTESF_RPC_TORRENT_H
 
+#include <algorithm>
 #include <optional>
 #include <set>
 #include <span>
@@ -84,6 +85,20 @@ namespace tremotesf {
         /// "wanted_sizes/v1" fork feature.
         qint64 wantedSize{};
         qint64 wantedCompletedSize{};
+        /// Valid bytes among the wanted files. Available only when the server provides it
+        /// together with the wanted sizes; used to compute the completion percentage.
+        std::optional<qint64> wantedValidSize{};
+
+        [[nodiscard]] double progress() const {
+            if (wantedSize > 0 && wantedValidSize.has_value()) {
+                return std::clamp(
+                    static_cast<double>(*wantedValidSize) / static_cast<double>(wantedSize),
+                    0.0,
+                    1.0
+                );
+            }
+            return percentDone;
+        }
 
         double percentDone{};
         double recheckProgress{};

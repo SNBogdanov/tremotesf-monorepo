@@ -83,6 +83,7 @@ namespace tremotesf {
         MetadataOnly,
         WantedSize,
         WantedCompletedSize,
+        WantedValidSize,
 
         Count
     };
@@ -118,6 +119,8 @@ namespace tremotesf {
                 return "wantedSize"_L1;
             case TorrentData::UpdateKey::WantedCompletedSize:
                 return "wantedCompletedSize"_L1;
+            case TorrentData::UpdateKey::WantedValidSize:
+                return "wantedValidSize"_L1;
             case TorrentData::UpdateKey::PercentDone:
                 return "percentDone"_L1;
             case TorrentData::UpdateKey::RecheckProgress:
@@ -212,6 +215,8 @@ namespace tremotesf {
                 for (auto key : allUpdateKeys) {
                     map.emplace(updateKeyString(key), key);
                 }
+                // The server may return the field with its canonical snake_case name.
+                map.emplace("wanted_valid_size"_L1, TorrentData::UpdateKey::WantedValidSize);
                 return map;
             }();
             const auto foundKey = mapping.find(stringKey);
@@ -355,6 +360,9 @@ namespace tremotesf {
             return;
         case TorrentData::UpdateKey::WantedCompletedSize:
             setChanged(wantedCompletedSize, value.toInteger(), changed);
+            return;
+        case TorrentData::UpdateKey::WantedValidSize:
+            setChanged(wantedValidSize, std::optional<qint64>(value.toInteger()), changed);
             return;
         case TorrentData::UpdateKey::PercentDone:
             setChanged(percentDone, value.toDouble(), changed);
@@ -593,11 +601,14 @@ namespace tremotesf {
                 && !serverSettings->data().hasForkFeature("metadata_only/v1"_L1)) {
                 continue;
             }
-            if ((key == TorrentData::UpdateKey::WantedSize || key == TorrentData::UpdateKey::WantedCompletedSize)
+            if ((key == TorrentData::UpdateKey::WantedSize || key == TorrentData::UpdateKey::WantedCompletedSize
+                 || key == TorrentData::UpdateKey::WantedValidSize)
                 && !serverSettings->data().hasForkFeature("wanted_sizes/v1"_L1)) {
                 continue;
             }
-            fields.push_back(updateKeyString(key));
+            fields.push_back(
+                key == TorrentData::UpdateKey::WantedValidSize ? "wanted_valid_size"_L1 : updateKeyString(key)
+            );
         }
         return fields;
     }

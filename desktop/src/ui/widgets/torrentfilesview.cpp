@@ -192,12 +192,12 @@ namespace tremotesf {
             emit selectedFilesSizeChanged(std::nullopt);
             return;
         }
+        // Ask the model for the displayed size: it takes the files hidden by the active filter into
+        // account for directories.
+        const int sizeColumn = mModel->columnNumber(BaseTorrentFilesModel::Column::Size);
         qint64 size = 0;
         for (const auto& index : selectedRows) {
-            const auto source = mProxyModel->mapToSource(index);
-            if (const auto* entry = static_cast<const TorrentFilesModelEntry*>(source.internalPointer())) {
-                size += entry->size();
-            }
+            size += index.siblingAtColumn(sizeColumn).data(BaseTorrentFilesModel::SortRole).toLongLong();
         }
         emit selectedFilesSizeChanged(size);
     }

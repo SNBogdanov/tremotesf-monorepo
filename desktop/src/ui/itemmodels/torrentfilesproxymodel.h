@@ -5,6 +5,8 @@
 #ifndef TREMOTESF_TORRENTFILESPROXYMODEL_H
 #define TREMOTESF_TORRENTFILESPROXYMODEL_H
 
+#include <functional>
+
 #include "ui/itemmodels/baseproxymodel.h"
 
 namespace tremotesf {
@@ -35,12 +37,23 @@ namespace tremotesf {
         void setShowUnwanted(bool show);
         [[nodiscard]] bool showUnwanted() const { return mShowUnwanted; }
 
+        QVariant data(const QModelIndex& index, int role = Qt::DisplayRole) const override;
+
     protected:
         bool lessThan(const QModelIndex& left, const QModelIndex& right) const override;
         bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override;
 
     private:
+        struct FilteredSizes {
+            qint64 size{};
+            qint64 wantedSize{};
+            qint64 wantedCompletedSize{};
+        };
+
         [[nodiscard]] bool acceptsEntry(const TorrentFilesModelEntry* entry) const;
+        [[nodiscard]] bool isFilteringActive() const;
+        [[nodiscard]] FilteredSizes filteredSizes(const TorrentFilesModelEntry& entry) const;
+        void emitFilteredSizesChanged();
 
         FilterMode mFilterMode = FilterMode::All;
         int mPriorityFilter = PriorityAll;

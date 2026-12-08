@@ -530,7 +530,7 @@ class TorrentsListScreenViewModel(application: Application, savedStateHandle: Sa
                 var compared = when (sortMode) {
                     SortMode.Name -> nameComparator.compare(o1.name, o2.name)
                     SortMode.Status -> o1.status.compareTo(o2.status)
-                    SortMode.Progress -> o1.percentDone.compareTo(o2.percentDone)
+                    SortMode.Progress -> o1.progress.compareTo(o2.progress)
                     SortMode.Eta -> nullsFirst<Duration>().compare(o1.eta, o2.eta)
                     SortMode.Ratio -> o1.ratio.compareTo(o2.ratio)
                     SortMode.Size -> o1.totalSize.bytes.compareTo(o2.totalSize.bytes)

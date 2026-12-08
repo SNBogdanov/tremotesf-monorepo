@@ -42,6 +42,7 @@
 #include <QToolButton>
 #include <QTimer>
 #include <QVector>
+#include <QWidgetAction>
 
 #ifdef TREMOTESF_UNIX_FREEDESKTOP
 #    include <KStartupInfo>
@@ -64,7 +65,6 @@
 #include "ui/screens/addtorrent/addtorrentdialog.h"
 #include "ui/screens/addtorrent/addtorrenthelpers.h"
 #include "ui/screens/connectionsettings/servereditdialog.h"
-#include "ui/screens/connectionsettings/connectionsettingsdialog.h"
 #include "ui/screens/serversettings/serversettingsdialog.h"
 #include "ui/screens/serverstatsdialog.h"
 #include "ui/screens/settingsdialog.h"
@@ -79,6 +79,7 @@
 #include "updatechecker.h"
 #include "ui/widgets/torrentremotedirectoryselectionwidget.h"
 #include "ui/widgets/torrentfilesview.h"
+#include "ui/widgets/textinputdialog.h"
 
 #include "desktoputils.h"
 #include "edittrackersdialog.h"
@@ -101,6 +102,18 @@ SPECIALIZE_FORMATTER_FOR_QDEBUG(QRect)
 
 namespace tremotesf {
     namespace {
+        class AutoPriorityCheckBox final : public QCheckBox {
+        public:
+            using QCheckBox::QCheckBox;
+
+        protected:
+            void nextCheckState() override {
+                // The partial state only reflects a mixed selection; a click always enables or
+                // disables automatic priority for all selected torrents.
+                setCheckState(checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked);
+            }
+        };
+
         class SetLocationDialog final : public QDialog {
             Q_OBJECT
 
@@ -406,7 +419,7 @@ namespace tremotesf {
                 QMetaObject::invokeMethod(
                     this,
                     [this] {
-                        auto* const dialog = new ServerEditDialog(nullptr, -1, mWindow);
+                        auto* const dialog = new ServerEditDialog(mWindow);
                         dialog->setAttribute(Qt::WA_DeleteOnClose);
                         dialog->show();
                     },
@@ -555,7 +568,8 @@ namespace tremotesf {
         QAction* mHighPriorityAction{};
         QAction* mNormalPriorityAction{};
         QAction* mLowPriorityAction{};
-        QAction* mAutoPriorityAction{};
+        QWidgetAction* mAutoPriorityAction{};
+        QCheckBox* mAutoPriorityCheckBox{};
 
         QAction* mSettingsAction{};
         QAction* mServerSettingsAction{};
@@ -1060,11 +1074,14 @@ namespace tremotesf {
                 }
             });
 
-            const auto* const editLabelsAction = mTorrentMenu->addAction(
+            QMenu* const labelsMenu = mTorrentMenu->addMenu(QIcon::fromTheme("tag"_L1), qApp->translate("tremotesf", "Labels"));
+
+            QAction* const editLabelsAction = labelsMenu->addAction(
                 QIcon::fromTheme("tag"_L1),
                 //: Torrent's context menu item
                 qApp->translate("tremotesf", "Edi&t Labels")
             );
+            editLabelsAction->setShortcut(QKeySequence(Qt::Key_F7));
             QObject::connect(editLabelsAction, &QAction::triggered, this, [this] {
                 if (mTorrentsView.selectionModel()->hasSelection()) {
                     const auto selectedTorrents =
@@ -1078,6 +1095,20 @@ namespace tremotesf {
                     dialog->show();
                 }
             });
+
+            QAction* const addLabelsAction = labelsMenu->addAction(
+                QIcon::fromTheme("tremotesf-label-add"_L1),
+                //: Torrent's context menu item
+                qApp->translate("tremotesf", "Add Labels...")
+            );
+            QObject::connect(addLabelsAction, &QAction::triggered, this, [this] { modifyLabels(true); });
+
+            QAction* const removeLabelsAction = labelsMenu->addAction(
+                QIcon::fromTheme("tremotesf-label-remove"_L1),
+                //: Torrent's context menu item
+                qApp->translate("tremotesf", "Remove Labels...")
+            );
+            QObject::connect(removeLabelsAction, &QAction::triggered, this, [this] { modifyLabels(false); });
 
             const auto* const editTrackersAction = mTorrentMenu->addAction(
                 QIcon::fromTheme("network-server"_L1),
@@ -1294,16 +1325,22 @@ namespace tremotesf {
             mLowPriorityAction->setCheckable(true);
             priorityGroup->addAction(mLowPriorityAction);
 
-            mAutoPriorityAction = mTorrentMenu->addAction(
-                //: Torrent's context menu item
-                qApp->translate("tremotesf", "Automatic priority")
-            );
-            mAutoPriorityAction->setCheckable(true);
+            mAutoPriorityCheckBox = new AutoPriorityCheckBox();
+            mAutoPriorityCheckBox->setText(qApp->translate("tremotesf", "Automatic priority"));
+            mAutoPriorityAction = new QWidgetAction(this);
+            mAutoPriorityAction->setDefaultWidget(mAutoPriorityCheckBox);
             mAutoPriorityAction->setVisible(false);
-            QObject::connect(mAutoPriorityAction, &QAction::triggered, this, [this](bool checked) {
+            mTorrentMenu->addAction(mAutoPriorityAction);
+            QObject::connect(mAutoPriorityAction, &QAction::changed, this, [this] {
+                mAutoPriorityCheckBox->setEnabled(mAutoPriorityAction->isEnabled());
+            });
+            QObject::connect(mAutoPriorityCheckBox, &QCheckBox::clicked, this, [this](bool checked) {
                 for (const auto& index :
                      mTorrentsProxyModel.sourceIndexes(mTorrentsView.selectionModel()->selectedRows())) {
                     mTorrentsModel.torrentAtIndex(index)->setAutoPriority(checked);
+                }
+                if (auto* const popup = QApplication::activePopupWidget()) {
+                    popup->close();
                 }
             });
         }
@@ -1483,6 +1520,64 @@ namespace tremotesf {
             }
         }
 
+        void modifyLabels(bool add) {
+            const auto selectedRows = mTorrentsView.selectionModel()->selectedRows();
+            if (selectedRows.isEmpty()) {
+                return;
+            }
+
+            TextInputDialog dialog(
+                add ? qApp->translate("tremotesf", "Add Labels") : qApp->translate("tremotesf", "Remove Labels"),
+                add ? qApp->translate("tremotesf", "Enter labels to add (comma-separated):")
+                    : qApp->translate("tremotesf", "Enter labels to remove (comma-separated):"),
+                {},
+                add ? qApp->translate("tremotesf", "Add") : qApp->translate("tremotesf", "Remove"),
+                false,
+                mWindow
+            );
+            if (dialog.exec() != QDialog::Accepted) {
+                return;
+            }
+
+            QStringList labels{};
+            for (const auto& part : dialog.text().split(u',')) {
+                const auto label = part.trimmed();
+                if (!label.isEmpty() && !labels.contains(label)) {
+                    labels.push_back(label);
+                }
+            }
+            if (labels.isEmpty()) {
+                return;
+            }
+
+            const std::vector<QString> labelsVector(labels.cbegin(), labels.cend());
+            for (const auto& index : mTorrentsProxyModel.sourceIndexes(selectedRows)) {
+                auto* const torrent = mTorrentsModel.torrentAtIndex(index);
+                if (!torrent) {
+                    continue;
+                }
+
+                auto newLabels = torrent->data().labels;
+                bool changed = false;
+                for (const auto& label : labelsVector) {
+                    const auto found = std::ranges::find(newLabels, label);
+                    if (add) {
+                        if (found == newLabels.end()) {
+                            newLabels.push_back(label);
+                            changed = true;
+                        }
+                    } else if (found != newLabels.end()) {
+                        newLabels.erase(found);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    const std::array<int, 1> ids{torrent->data().id};
+                    mViewModel.rpc()->setTorrentsLabels(ids, newLabels);
+                }
+            }
+        }
+
         void updateTorrentActions() {
             mWhisparrRenameAction->setVisible(isWhisparrConfigured());
             mMetadataOnlyAction->setVisible(
@@ -1503,6 +1598,10 @@ namespace tremotesf {
                 }
                 mMoveTorrentUpAction->setEnabled(false);
                 mMoveTorrentDownAction->setEnabled(false);
+                {
+                    const QSignalBlocker blocker(mAutoPriorityCheckBox);
+                    mAutoPriorityCheckBox->setCheckState(Qt::Unchecked);
+                }
                 return;
             }
 
@@ -1516,7 +1615,6 @@ namespace tremotesf {
             mHighPriorityAction->setChecked(false);
             mNormalPriorityAction->setChecked(false);
             mLowPriorityAction->setChecked(false);
-            mAutoPriorityAction->setChecked(false);
             mAutoPriorityAction->setVisible(
                 mViewModel.rpc()->serverSettings()->data().hasForkFeature("auto_priority/v1"_L1)
             );
@@ -1526,6 +1624,24 @@ namespace tremotesf {
             );
 
             const QModelIndexList selectedRows = mTorrentsView.selectionModel()->selectedRows();
+
+            bool allAutoPriority = true;
+            bool anyAutoPriority = false;
+            for (const QModelIndex& index : selectedRows) {
+                const auto* const torrent = mTorrentsModel.torrentAtIndex(mTorrentsProxyModel.mapToSource(index));
+                if (torrent->data().autoPriority) {
+                    anyAutoPriority = true;
+                } else {
+                    allAutoPriority = false;
+                }
+            }
+            {
+                const QSignalBlocker blocker(mAutoPriorityCheckBox);
+                mAutoPriorityCheckBox->setCheckState(
+                    allAutoPriority ? Qt::Checked : (anyAutoPriority ? Qt::PartiallyChecked : Qt::Unchecked)
+                );
+            }
+
             if (selectedRows.size() == 1) {
                 const auto torrent =
                     mTorrentsModel.torrentAtIndex(mTorrentsProxyModel.mapToSource(selectedRows.first()));
@@ -1551,7 +1667,6 @@ namespace tremotesf {
                     mLowPriorityAction->setChecked(true);
                     break;
                 }
-                mAutoPriorityAction->setChecked(torrent->data().autoPriority);
                 mMetadataOnlyAction->setChecked(torrent->data().metadataOnly);
             } else {
                 mRenameTorrentAction->setEnabled(false);
@@ -1911,17 +2026,6 @@ namespace tremotesf {
             QObject::connect(mRestartDaemonAction, &QAction::triggered, this, &MainWindow::Impl::restartDaemon);
             updateScriptsMenuVisibility();
 
-            QAction* serversAction = toolsMenu->addAction(
-                QIcon::fromTheme("network-server"_L1),
-                qApp->translate("tremotesf", "&Connection Settings")
-            );
-            serversAction->setMenuRole(QAction::NoRole);
-            QObject::connect(serversAction, &QAction::triggered, this, [this] {
-                showSingleInstanceDialog<ConnectionSettingsDialog>([this] {
-                    return new ConnectionSettingsDialog(mWindow);
-                });
-            });
-
             auto* const archiveManagerAction = toolsMenu->addAction(
                 QIcon::fromTheme("tremotesf-file-archive"_L1),
                 qApp->translate("tremotesf", "Archive &Manager...")
@@ -1955,7 +2059,6 @@ namespace tremotesf {
                     return new ServerSettingsDialog(mViewModel.rpc(), mWindow);
                 });
             });
-            mConnectionDependentActions.push_back(mServerSettingsAction);
             toolsMenu->addAction(mServerSettingsAction);
 
             auto serverStatsAction = new QAction(

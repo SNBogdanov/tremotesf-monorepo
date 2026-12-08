@@ -64,6 +64,7 @@ namespace tremotesf {
         void setCurrentServer(const QString& name);
 
         bool currentServerHasMountedDirectories() const;
+        void setCurrentServerMountedDirectories(std::vector<MountedDirectory> mountedDirectories);
         QString fromLocalToRemoteDirectory(const QString& localPath, PathOs pathOs);
         QString fromLocalToRemoteDirectory(const QString& localPath, const ServerSettings* serverSettings);
         QString fromRemoteToLocalDirectory(const QString& remotePath, PathOs pathOs);

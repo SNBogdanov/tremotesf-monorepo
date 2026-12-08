@@ -33,6 +33,7 @@ set(icon_files_to_bundle
     edit-select-all.svg
     edit-select-invert.svg
     folder-download.svg
+    folder-remote.svg
     go-bottom.svg
     go-down.svg
     go-jump.svg
@@ -54,6 +55,7 @@ set(icon_files_to_bundle
     preferences-desktop.svg
     preferences-desktop-notification.svg
     preferences-system-time.svg
+    system-run.svg
     system-shutdown.svg
     tag.svg
     view-refresh.svg

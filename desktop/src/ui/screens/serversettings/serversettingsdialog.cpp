@@ -4,27 +4,36 @@
 
 #include "serversettingsdialog.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 
 #include <QAbstractItemView>
+#include <QAction>
 #include <QCoreApplication>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDir>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGridLayout>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QStringList>
 #include <QTableWidget>
 #include <QTimeEdit>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <KColumnResizer>
@@ -39,14 +48,33 @@
 #include "settings.h"
 #include "rpc/pathutils.h"
 #include "rpc/rpc.h"
+#include "rpc/servers.h"
 #include "rpc/serversettings.h"
 #include "scriptparameterspage.h"
+#include "ui/screens/connectionsettings/servereditdialog.h"
 #include "ui/widgets/remotedirectoryselectionwidget.h"
+#include "ui/widgets/tooltipwhenelideddelegate.h"
 
 using namespace Qt::StringLiterals;
 
 namespace tremotesf {
     namespace {
+        constexpr auto removeIconName = "list-remove"_L1;
+
+        class WheelGuard final : public QObject {
+        public:
+            using QObject::QObject;
+
+        protected:
+            bool eventFilter(QObject* watched, QEvent* event) override {
+                if (event->type() == QEvent::Wheel) {
+                    event->ignore();
+                    return true;
+                }
+                return QObject::eventFilter(watched, event);
+            }
+        };
+
         struct ParsedSize {
             quint64 value{};
             QChar unit = u'B';
@@ -121,11 +149,182 @@ namespace tremotesf {
         }
     }
 
+    class MountedDirectoriesWidget final : public QWidget {
+    public:
+        explicit MountedDirectoriesWidget(QWidget* parent = nullptr) : QWidget(parent) {
+            auto* layout = new QVBoxLayout(this);
+            layout->setContentsMargins({});
+
+            mTable = new QTableWidget(0, 2, this);
+            mTable->setMinimumHeight(192);
+            mTable->setSelectionMode(QAbstractItemView::SingleSelection);
+            mTable->setItemDelegate(new TooltipWhenElidedDelegate(mTable));
+            mTable->setHorizontalHeaderLabels(
+                {//: Column title in the list of mounted directories
+                 qApp->translate("tremotesf", "Local directory"),
+                 //: Column title in the list of mounted directories
+                 qApp->translate("tremotesf", "Remote directory")
+                }
+            );
+            mTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+            mTable->horizontalHeader()->setSectionsClickable(false);
+            mTable->verticalHeader()->setVisible(false);
+            mTable->setContextMenuPolicy(Qt::CustomContextMenu);
+
+            auto* removeAction =
+                new QAction(QIcon::fromTheme(removeIconName), qApp->translate("tremotesf", "&Remove"), mTable);
+            removeAction->setShortcut(QKeySequence::Delete);
+            mTable->addAction(removeAction);
+
+            const auto removeSelectedRow = [this] {
+                const auto items(mTable->selectionModel()->selectedIndexes());
+                if (!items.isEmpty()) {
+                    mTable->removeRow(items.first().row());
+                }
+            };
+            QObject::connect(removeAction, &QAction::triggered, this, removeSelectedRow);
+
+            QObject::connect(mTable, &QWidget::customContextMenuRequested, this, [=, this](QPoint pos) {
+                const QModelIndex index(mTable->indexAt(pos));
+                if (!index.isValid()) {
+                    return;
+                }
+
+                QMenu contextMenu;
+
+                const QAction* selectAction = nullptr;
+                if (index.column() == 0) {
+                    //: Context menu item to open directory chooser
+                    selectAction = contextMenu.addAction(qApp->translate("tremotesf", "&Select..."));
+                }
+
+                contextMenu.addAction(removeAction);
+
+                auto executed = contextMenu.exec(mTable->viewport()->mapToGlobal(pos));
+                if (executed && executed == selectAction) {
+                    const QString directory(QFileDialog::getExistingDirectory(mTable));
+                    if (!directory.isEmpty()) {
+                        const auto item = mTable->item(index.row(), index.column());
+                        if (item) {
+                            item->setText(directory);
+                            item->setToolTip(directory);
+                        }
+                    }
+                }
+            });
+
+            // Normalize the edited cell immediately, so that paths typed with different separators
+            // look the same as the ones selected through the file chooser.
+            QObject::connect(mTable, &QTableWidget::itemChanged, this, [this](QTableWidgetItem* item) {
+                const QString normalized =
+                    (item->column() == 0) ? localPathToDisplay(item->text()) : remotePathToDisplay(item->text());
+                if (normalized != item->text()) {
+                    const QSignalBlocker blocker(mTable);
+                    item->setText(normalized);
+                }
+            });
+
+            layout->addWidget(mTable);
+
+            auto* buttonsLayout = new QHBoxLayout();
+            auto* addButton = new QPushButton(
+                QIcon::fromTheme("list-add"_L1),
+                //: Button
+                qApp->translate("tremotesf", "Add"),
+                this
+            );
+            QObject::connect(addButton, &QPushButton::clicked, this, [this] {
+                const QUrl directory = QFileDialog::getExistingDirectoryUrl(this);
+                const auto normalized = normalizeLocalPathOrNetworkShareUrl(directory.toString());
+                if (!normalized.isEmpty()) {
+                    addRow(normalized, QString());
+                }
+            });
+            buttonsLayout->addWidget(addButton);
+            auto* removeButton = new QPushButton(
+                QIcon::fromTheme(removeIconName),
+                //: Button
+                qApp->translate("tremotesf", "Remove"),
+                this
+            );
+            QObject::connect(removeButton, &QPushButton::clicked, this, removeSelectedRow);
+            buttonsLayout->addWidget(removeButton);
+            buttonsLayout->addStretch();
+            layout->addLayout(buttonsLayout);
+        }
+
+        void setRemotePathOs(PathOs pathOs) {
+            if (pathOs == mRemotePathOs) {
+                return;
+            }
+            mRemotePathOs = pathOs;
+            const QSignalBlocker blocker(mTable);
+            for (int row = 0, count = mTable->rowCount(); row < count; ++row) {
+                if (auto* item = mTable->item(row, 1)) {
+                    item->setText(remotePathToDisplay(item->text()));
+                }
+            }
+        }
+
+        void setDirectories(const std::vector<MountedDirectory>& directories) {
+            mTable->setRowCount(0);
+            for (const auto& [localPath, remotePath] : directories) {
+                addRow(localPath, remotePath);
+            }
+        }
+
+        [[nodiscard]] std::vector<MountedDirectory> directories() const {
+            std::vector<MountedDirectory> directories{};
+            directories.reserve(static_cast<size_t>(mTable->rowCount()));
+            for (int row = 0, count = mTable->rowCount(); row < count; ++row) {
+                const auto* localItem = mTable->item(row, 0);
+                const QString localDirectory =
+                    localItem ? normalizeLocalPathOrNetworkShareUrl(localItem->text()) : QString{};
+                const auto* remoteItem = mTable->item(row, 1);
+                const QString remoteDirectory =
+                    remoteItem ? normalizePath(remoteItem->text(), mRemotePathOs) : QString{};
+                if (!localDirectory.isEmpty() && !remoteDirectory.isEmpty()) {
+                    directories.push_back({.localPath = localDirectory, .remotePath = remoteDirectory});
+                }
+            }
+            return directories;
+        }
+
+    private:
+        static QString localPathToDisplay(const QString& path) {
+            const auto normalized = normalizeLocalPathOrNetworkShareUrl(path);
+            if (normalized.isEmpty() || parsePathAsUrl(normalized).has_value()) {
+                return normalized;
+            }
+            return QDir::toNativeSeparators(normalized);
+        }
+
+        [[nodiscard]] QString remotePathToDisplay(const QString& path) const {
+            return toNativeSeparators(normalizePath(path, mRemotePathOs), mRemotePathOs);
+        }
+
+        void addRow(const QString& localDirectory, const QString& remoteDirectory) {
+            const int row = mTable->rowCount();
+            mTable->insertRow(row);
+            const auto localItem = new QTableWidgetItem(localPathToDisplay(localDirectory));
+            localItem->setToolTip(localItem->text());
+            mTable->setItem(row, 0, localItem);
+            const auto remoteItem = new QTableWidgetItem(remotePathToDisplay(remoteDirectory));
+            remoteItem->setToolTip(remoteItem->text());
+            mTable->setItem(row, 1, remoteItem);
+        }
+
+        QTableWidget* mTable{};
+        PathOs mRemotePathOs = PathOs::Unix;
+    };
+
     ServerSettingsDialog::ServerSettingsDialog(Rpc* rpc, QWidget* parent) : QDialog(parent), mRpc(rpc) {
         //: Dialog title
         setWindowTitle(qApp->translate("tremotesf", "Server Options"));
 
         setupUi();
+        loadConnections();
+        loadMountedDirectories();
         mScriptParametersPage = new ScriptParametersPage(mRpc, this);
         if (!restoreGeometry(Settings::instance()->get_serverSettingsDialogGeometry())) {
             resize(sizeHint().expandedTo(QSize(700, 550)));
@@ -238,6 +437,24 @@ namespace tremotesf {
     }
 
     void ServerSettingsDialog::accept() {
+        if (!mEditedConnectionName.isEmpty()) {
+            if (!mConnectionEditWidget->hasAcceptableInput()) {
+                return;
+            }
+            const QString name = mConnectionEditWidget->name();
+            const auto servers = Servers::instance()->servers();
+            if (name != mEditedConnectionName
+                && std::ranges::any_of(servers, [&](const Server& server) { return server.name == name; })) {
+                QMessageBox::warning(
+                    this,
+                    //: Dialog title
+                    qApp->translate("tremotesf", "Overwrite Server"),
+                    qApp->translate("tremotesf", "Server already exists")
+                );
+                return;
+            }
+        }
+
         ServerSettings* settings = mRpc->serverSettings();
 
         settings->setSaveOnSet(false);
@@ -328,8 +545,10 @@ namespace tremotesf {
         settings->setMaximumPeersGlobally(mGlobalPeerLimitSpinBox->value());
 
         const auto finish = [this, settings] {
+            Servers::instance()->setCurrentServerMountedDirectories(mMountedDirectoriesWidget->directories());
             settings->save();
             settings->setSaveOnSet(true);
+            static_cast<void>(saveConnectionSettings());
             QDialog::accept();
         };
 
@@ -367,6 +586,59 @@ namespace tremotesf {
         layout->addWidget(mDisconnectedMessageWidget);
 
         mPageWidget = new KPageWidget(this);
+
+        // Connection page
+        mConnectionPageWidget = new QWidget(this);
+        KPageWidgetItem* connectionPageItem = mPageWidget->addPage(
+            mConnectionPageWidget,
+            //: "Connection" server settings page
+            qApp->translate("tremotesf", "Connection Settings")
+        );
+        connectionPageItem->setIcon(QIcon::fromTheme("network-server"_L1));
+        auto* connectionPageLayout = new QVBoxLayout(mConnectionPageWidget);
+        auto* connectionSelectorLayout = new QHBoxLayout();
+        connectionSelectorLayout->addWidget(new QLabel(qApp->translate("tremotesf", "Connection:"), this));
+        mConnectionComboBox = new QComboBox(this);
+        mConnectionComboBox->setFocusPolicy(Qt::StrongFocus);
+        mConnectionComboBox->installEventFilter(new WheelGuard(mConnectionComboBox));
+        mConnectionComboBox->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        connectionSelectorLayout->addWidget(mConnectionComboBox, 1);
+        mAddConnectionButton = new QPushButton(
+            QIcon::fromTheme("list-add"_L1),
+            //: Button
+            qApp->translate("tremotesf", "Add Server..."),
+            this
+        );
+        connectionSelectorLayout->addWidget(mAddConnectionButton);
+        mRemoveConnectionButton = new QPushButton(
+            QIcon::fromTheme(removeIconName),
+            //: Button
+            qApp->translate("tremotesf", "Remove"),
+            this
+        );
+        connectionSelectorLayout->addWidget(mRemoveConnectionButton);
+        connectionPageLayout->addLayout(connectionSelectorLayout);
+
+        auto* connectionScrollArea = new QScrollArea(this);
+        connectionScrollArea->setFrameShape(QFrame::NoFrame);
+        connectionScrollArea->setWidgetResizable(true);
+        mConnectionEditWidget = new ServerEditWidget(this);
+        connectionScrollArea->setWidget(mConnectionEditWidget);
+        connectionPageLayout->addWidget(connectionScrollArea, 1);
+
+        QObject::connect(
+            mConnectionComboBox,
+            &QComboBox::currentIndexChanged,
+            this,
+            &ServerSettingsDialog::switchConnection
+        );
+        QObject::connect(mAddConnectionButton, &QPushButton::clicked, this, &ServerSettingsDialog::addConnection);
+        QObject::connect(
+            mRemoveConnectionButton,
+            &QPushButton::clicked,
+            this,
+            &ServerSettingsDialog::removeConnection
+        );
 
         // Downloading page
         mDownloadingPageWidget = new QWidget(this);
@@ -922,6 +1194,17 @@ namespace tremotesf {
         networkPageResizer->addWidgetsFromLayout(connectionGroupBoxLayout);
         networkPageResizer->addWidgetsFromLayout(peerLimitsGroupBoxLayout);
 
+        // Mounted directories page
+        mMountedDirectoriesPageWidget = new QWidget(this);
+        KPageWidgetItem* mountedDirectoriesPageItem = mPageWidget->addPage(
+            mMountedDirectoriesPageWidget,
+            qApp->translate("tremotesf", "Mounted directories")
+        );
+        mountedDirectoriesPageItem->setIcon(QIcon::fromTheme("folder-remote"_L1));
+        auto mountedDirectoriesPageLayout = new QVBoxLayout(mMountedDirectoriesPageWidget);
+        mMountedDirectoriesWidget = new MountedDirectoriesWidget(mMountedDirectoriesPageWidget);
+        mountedDirectoriesPageLayout->addWidget(mMountedDirectoriesWidget);
+
         layout->addWidget(mPageWidget);
 
         auto dialogButtonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
@@ -930,34 +1213,248 @@ namespace tremotesf {
         mPageWidget->setPageFooter(dialogButtonBox);
     }
 
-    void ServerSettingsDialog::updateScriptParametersPage() {
-        if (!mScriptParametersPage) {
+    void ServerSettingsDialog::loadMountedDirectories() {
+        mMountedDirectoriesWidget->setRemotePathOs(mRpc->serverSettings()->data().pathOs);
+        mMountedDirectoriesWidget->setDirectories(Servers::instance()->currentServer().mountedDirectories);
+    }
+
+    void ServerSettingsDialog::loadConnections() {
+        const auto servers = Servers::instance()->servers();
+        const QString current = Servers::instance()->currentServerName();
+
+        mUpdatingConnectionComboBox = true;
+        mConnectionComboBox->clear();
+        QStringList names{};
+        names.reserve(static_cast<qsizetype>(servers.size()));
+        for (const auto& server : servers) {
+            names.push_back(server.name);
+        }
+        std::ranges::sort(names);
+        for (const auto& name : names) {
+            mConnectionComboBox->addItem(name);
+        }
+        const int index = mConnectionComboBox->findText(current);
+        mConnectionComboBox->setCurrentIndex(index);
+        mUpdatingConnectionComboBox = false;
+
+        mEditedConnectionName = index >= 0 ? current : QString{};
+        mConnectionEditWidget->setEnabled(index >= 0);
+        mRemoveConnectionButton->setEnabled(index >= 0);
+
+        if (index >= 0) {
+            const auto found = std::ranges::find(servers, current, &Server::name);
+            if (found != servers.cend()) {
+                mConnectionEditWidget->setServer(*found);
+            }
+        } else {
+            mConnectionEditWidget->setNewServerDefaults();
+        }
+    }
+
+    void ServerSettingsDialog::switchConnection(int index) {
+        if (mUpdatingConnectionComboBox || index < 0) {
+            return;
+        }
+        const QString newName = mConnectionComboBox->itemText(index);
+        if (newName == mEditedConnectionName) {
+            return;
+        }
+        if (mEditedConnectionName.isEmpty()) {
+            // There is nothing to save, just switch to the selected connection.
+            Servers::instance()->setCurrentServer(newName);
+            loadConnections();
+            loadMountedDirectories();
             return;
         }
 
-        const auto& serverSettingsData = mRpc->serverSettings()->data();
-        const bool available = mRpc->isConnected() && mScriptParametersPage->isAvailable();
+        const auto revertComboBox = [this] {
+            mUpdatingConnectionComboBox = true;
+            mConnectionComboBox->setCurrentIndex(mConnectionComboBox->findText(mEditedConnectionName));
+            mUpdatingConnectionComboBox = false;
+        };
 
-        if (available && !mScriptParametersPageItem) {
+        const QString editedName = mConnectionEditWidget->name();
+        if (!mConnectionEditWidget->hasAcceptableInput()) {
+            revertComboBox();
+            return;
+        }
+        {
+            const auto existingServers = Servers::instance()->servers();
+            if (editedName != mEditedConnectionName
+                && std::ranges::any_of(existingServers, [&](const Server& server) {
+                       return server.name == editedName;
+                   })) {
+                revertComboBox();
+                return;
+            }
+        }
+
+        // Save the edited mounted directories of the previous connection before switching to
+        // another one.
+        Servers::instance()->setCurrentServerMountedDirectories(mMountedDirectoriesWidget->directories());
+
+        const QString previousName = mEditedConnectionName;
+        const auto servers = Servers::instance()->servers();
+        const auto previous = std::ranges::find(servers, previousName, &Server::name);
+        const ConnectionConfiguration previousConfiguration = mConnectionEditWidget->connectionConfiguration();
+        std::vector<MountedDirectory> previousMountedDirectories{};
+        bool previousChanged = false;
+        if (previous != servers.cend()) {
+            previousMountedDirectories = previous->mountedDirectories;
+            previousChanged =
+                previous->name != editedName || previous->connectionConfiguration != previousConfiguration;
+        }
+
+        // Switch first: the previous connection is not current anymore, so saving its
+        // configuration below does not trigger another reconnect.
+        Servers::instance()->setCurrentServer(newName);
+        if (!previousName.isEmpty() && previousChanged) {
+            Servers::instance()->setServer(
+                previousName,
+                editedName,
+                previousConfiguration,
+                std::move(previousMountedDirectories)
+            );
+        }
+        loadConnections();
+        loadMountedDirectories();
+    }
+
+    void ServerSettingsDialog::addConnection() {
+        if (!saveConnectionSettings()) {
+            return;
+        }
+        const auto before = Servers::instance()->servers();
+        QStringList beforeNames{};
+        beforeNames.reserve(static_cast<qsizetype>(before.size()));
+        for (const auto& server : before) {
+            beforeNames.push_back(server.name);
+        }
+
+        auto* dialog = new ServerEditDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        QObject::connect(dialog, &QDialog::accepted, this, [this, beforeNames] {
+            const auto after = Servers::instance()->servers();
+            const auto added = std::ranges::find_if(after, [&](const Server& server) {
+                return !beforeNames.contains(server.name);
+            });
+            if (added != after.cend()) {
+                Servers::instance()->setCurrentServerMountedDirectories(
+                    mMountedDirectoriesWidget->directories()
+                );
+                Servers::instance()->setCurrentServer(added->name);
+            }
+            loadConnections();
+            loadMountedDirectories();
+        });
+        dialog->show();
+    }
+
+    void ServerSettingsDialog::removeConnection() {
+        const QString name = mEditedConnectionName;
+        if (name.isEmpty()) {
+            return;
+        }
+
+        QMessageBox messageBox(
+            QMessageBox::Question,
+            //: Dialog title
+            qApp->translate("tremotesf", "Remove Server"),
+            //: Confirmation message
+            qApp->translate("tremotesf", "Are you sure you want to remove this server?"),
+            QMessageBox::Ok | QMessageBox::Cancel,
+            this
+        );
+        messageBox.setDefaultButton(QMessageBox::Cancel);
+        if (messageBox.exec() != QMessageBox::Ok) {
+            return;
+        }
+
+        auto servers = Servers::instance()->servers();
+        const bool removingCurrent = (name == Servers::instance()->currentServerName());
+        std::erase_if(servers, [&](const Server& server) { return server.name == name; });
+        QString newCurrent = Servers::instance()->currentServerName();
+        if (removingCurrent) {
+            newCurrent = servers.empty() ? QString{} : servers.front().name;
+        }
+        Servers::instance()->saveServers(servers, newCurrent);
+        loadConnections();
+        loadMountedDirectories();
+    }
+
+    bool ServerSettingsDialog::saveConnectionSettings() {
+        if (mEditedConnectionName.isEmpty()) {
+            return true;
+        }
+        if (!mConnectionEditWidget->hasAcceptableInput()) {
+            return false;
+        }
+        const auto servers = Servers::instance()->servers();
+        const QString newName = mConnectionEditWidget->name();
+        const auto found = std::ranges::find(servers, mEditedConnectionName, &Server::name);
+        if (found == servers.cend()) {
+            return false;
+        }
+        if (newName != found->name
+            && std::ranges::any_of(servers, [&](const Server& server) { return server.name == newName; })) {
+            QMessageBox::warning(
+                this,
+                //: Dialog title
+                qApp->translate("tremotesf", "Overwrite Server"),
+                qApp->translate("tremotesf", "Server already exists")
+            );
+            return false;
+        }
+        const ConnectionConfiguration connectionConfiguration = mConnectionEditWidget->connectionConfiguration();
+        if (newName == found->name && connectionConfiguration == found->connectionConfiguration) {
+            return true;
+        }
+        auto mountedDirectories = found->mountedDirectories;
+        Servers::instance()
+            ->setServer(found->name, newName, connectionConfiguration, std::move(mountedDirectories));
+        mEditedConnectionName = newName;
+        if (newName != found->name) {
+            loadConnections();
+        }
+        return true;
+    }
+
+    void ServerSettingsDialog::updateScriptParametersPage() {
+        if (mRpc->isConnected() && !mScriptParametersPage) {
+            mScriptParametersPage = new ScriptParametersPage(mRpc, this);
+        }
+
+        const bool available =
+            mRpc->isConnected() && mScriptParametersPage && mScriptParametersPage->isAvailable();
+
+        if (!available) {
+            if (mScriptParametersPageItem) {
+                // removePage() may delete the page widget, so mScriptParametersPage is a QPointer
+                // and the page is recreated on demand.
+                mPageWidget->removePage(mScriptParametersPageItem);
+                mScriptParametersPageItem = nullptr;
+            }
+            if (mScriptParametersPage) {
+                mScriptParametersPage->deleteLater();
+                mScriptParametersPage = nullptr;
+            }
+            mScriptParametersRevision.clear();
+            return;
+        }
+
+        if (!mScriptParametersPageItem) {
             mScriptParametersPageItem =
                 mPageWidget->addPage(mScriptParametersPage, qApp->translate("tremotesf", "Script parameters"));
             mScriptParametersPageItem->setIcon(QIcon::fromTheme("system-run"_L1));
-            mScriptParametersRevision = serverSettingsData.scriptRunner.has_value()
-                                            ? serverSettingsData.scriptRunner->revision
-                                            : QString();
+        }
+
+        const auto& serverSettingsData = mRpc->serverSettings()->data();
+        const auto revision = serverSettingsData.scriptRunner.has_value()
+                                  ? serverSettingsData.scriptRunner->revision
+                                  : QString();
+        if (revision != mScriptParametersRevision) {
+            mScriptParametersRevision = revision;
             mScriptParametersPage->load();
-        } else if (!available && mScriptParametersPageItem) {
-            mPageWidget->removePage(mScriptParametersPageItem);
-            mScriptParametersPageItem = nullptr;
-            mScriptParametersRevision.clear();
-        } else if (available) {
-            const auto revision = serverSettingsData.scriptRunner.has_value()
-                                      ? serverSettingsData.scriptRunner->revision
-                                      : QString();
-            if (revision != mScriptParametersRevision) {
-                mScriptParametersRevision = revision;
-                mScriptParametersPage->load();
-            }
         }
     }
 
@@ -1061,5 +1558,7 @@ namespace tremotesf {
         mLpdCheckBox->setChecked(settings->data().lpdEnabled);
         mTorrentPeerLimitSpinBox->setValue(settings->data().maximumPeersPerTorrent);
         mGlobalPeerLimitSpinBox->setValue(settings->data().maximumPeersGlobally);
+
+        mMountedDirectoriesWidget->setRemotePathOs(settings->data().pathOs);
     }
 }

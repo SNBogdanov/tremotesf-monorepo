@@ -14,7 +14,7 @@ plugins {
 
 class KeystoreProperties(rootProject: Project) {
     private val properties = Properties().apply {
-        rootProject.file("keystore.properties").inputStream().use(::load)
+        rootProject.file("../secrets/keystore.properties").inputStream().use(::load)
     }
     val keyAlias: String by properties
     val keyPassword: String by properties

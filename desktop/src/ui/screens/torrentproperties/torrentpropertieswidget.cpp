@@ -357,7 +357,7 @@ namespace tremotesf {
                                             .arg(
                                                 formatutils::formatByteSize(mTorrent->data().completedSize),
                                                 formatutils::formatByteSize(mTorrent->data().sizeWhenDone),
-                                                formatutils::formatProgress(mTorrent->data().percentDone)
+                                                formatutils::formatProgress(mTorrent->data().progress())
                                             ));
                 downloadedLabel->setText(formatutils::formatByteSize(mTorrent->data().totalDownloaded));
                 uploadedLabel->setText(formatutils::formatByteSize(mTorrent->data().totalUploaded));

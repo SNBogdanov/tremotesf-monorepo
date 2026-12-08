@@ -7,6 +7,7 @@
 
 #include <QChar>
 #include <QDialog>
+#include <QPointer>
 #include <QString>
 
 class QCheckBox;
@@ -24,9 +25,11 @@ class KPageWidget;
 class KPageWidgetItem;
 
 namespace tremotesf {
+    class MountedDirectoriesWidget;
     class RemoteDirectorySelectionWidget;
     class Rpc;
     class ScriptParametersPage;
+    class ServerEditWidget;
 
     class ServerSettingsDialog final : public QDialog {
         Q_OBJECT
@@ -38,7 +41,14 @@ namespace tremotesf {
     private:
         void setupUi();
         void loadSettings();
+        void loadMountedDirectories();
+        void loadConnections();
         void updateScriptParametersPage();
+
+        void switchConnection(int index);
+        void addConnection();
+        void removeConnection();
+        [[nodiscard]] bool saveConnectionSettings();
 
         void addMinFreeSpaceRow(const QString& path = {}, quint64 value = 0, QChar unit = u'G');
         void removeSelectedMinFreeSpaceRows();
@@ -48,9 +58,16 @@ namespace tremotesf {
 
         KMessageWidget* mDisconnectedMessageWidget = nullptr;
         KPageWidget* mPageWidget = nullptr;
-        ScriptParametersPage* mScriptParametersPage = nullptr;
-        KPageWidgetItem* mScriptParametersPageItem = nullptr;
-        QString mScriptParametersRevision;
+        QPointer<ScriptParametersPage> mScriptParametersPage = nullptr;
+        KPageWidgetItem* mScriptParametersPageItem = nullptr;        QString mScriptParametersRevision;
+
+        QWidget* mConnectionPageWidget = nullptr;
+        QComboBox* mConnectionComboBox = nullptr;
+        QPushButton* mAddConnectionButton = nullptr;
+        QPushButton* mRemoveConnectionButton = nullptr;
+        ServerEditWidget* mConnectionEditWidget = nullptr;
+        QString mEditedConnectionName{};
+        bool mUpdatingConnectionComboBox = false;
 
         QWidget* mDownloadingPageWidget = nullptr;
         RemoteDirectorySelectionWidget* mDownloadDirectoryWidget = nullptr;
@@ -115,6 +132,9 @@ namespace tremotesf {
         QCheckBox* mLpdCheckBox = nullptr;
         QSpinBox* mTorrentPeerLimitSpinBox = nullptr;
         QSpinBox* mGlobalPeerLimitSpinBox = nullptr;
+
+        QWidget* mMountedDirectoriesPageWidget = nullptr;
+        MountedDirectoriesWidget* mMountedDirectoriesWidget = nullptr;
     };
 }
 
