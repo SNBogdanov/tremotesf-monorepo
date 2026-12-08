@@ -170,6 +170,38 @@ namespace tremotesf {
             this,
             &TorrentFilesView::updateSelectedFilesSize
         );
+        // The size shown for a selected directory depends on the active filters, and hiding rows
+        // can change the selection, so recompute the total when the proxy model changes.
+        QObject::connect(
+            mProxyModel,
+            &QAbstractItemModel::dataChanged,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
+        QObject::connect(
+            mProxyModel,
+            &QAbstractItemModel::layoutChanged,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
+        QObject::connect(
+            mProxyModel,
+            &QAbstractItemModel::rowsInserted,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
+        QObject::connect(
+            mProxyModel,
+            &QAbstractItemModel::rowsRemoved,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
+        QObject::connect(
+            mProxyModel,
+            &QAbstractItemModel::modelReset,
+            this,
+            &TorrentFilesView::updateSelectedFilesSize
+        );
 
         onModelReset();
     }
