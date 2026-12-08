@@ -127,16 +127,7 @@ namespace tremotesf {
     }
 
     QVariant BaseTorrentFilesModel::headerData(int section, Qt::Orientation orientation, int role) const {
-        if (orientation != Qt::Horizontal) {
-            return {};
-        }
-        if (role == Qt::TextAlignmentRole) {
-            if (fromColumnNumber(section) == Column::Size) {
-                return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
-            }
-            return {};
-        }
-        if (role != Qt::DisplayRole) {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
             return {};
         }
         switch (fromColumnNumber(section)) {

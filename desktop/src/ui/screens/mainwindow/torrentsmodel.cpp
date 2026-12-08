@@ -405,25 +405,7 @@ namespace tremotesf {
     }
 
     QVariant TorrentsModel::headerData(int section, Qt::Orientation orientation, int role) const {
-        if (orientation != Qt::Horizontal) {
-            return {};
-        }
-        if (role == Qt::TextAlignmentRole) {
-            switch (static_cast<Column>(section)) {
-            case Column::SizeWhenDone:
-            case Column::TotalSize:
-            case Column::WantedSize:
-            case Column::WantedCompletedSize:
-            case Column::TotalDownloaded:
-            case Column::TotalUploaded:
-            case Column::LeftUntilDone:
-            case Column::CompletedSize:
-                return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
-            default:
-                return {};
-            }
-        }
-        if (role != Qt::DisplayRole) {
+        if (orientation != Qt::Horizontal || role != Qt::DisplayRole) {
             return {};
         }
         switch (static_cast<Column>(section)) {
