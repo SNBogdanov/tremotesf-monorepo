@@ -2103,14 +2103,22 @@ namespace tremotesf {
             //: Menu bar item
             QMenu* helpMenu = mWindow->menuBar()->addMenu(qApp->translate("tremotesf", "&Help"));
 
+            const bool devBuild = isDevelopmentBuild();
             QAction* checkForUpdatesAction = helpMenu->addAction(
                 QIcon::fromTheme("system-software-update"_L1),
-                //: Menu item checking for program updates
-                qApp->translate("tremotesf", "Check for &Updates...")
+                devBuild
+                    //: Menu item offering to install the published release from a development build
+                    ? qApp->translate("tremotesf", "Return to &Release...")
+                    //: Menu item checking for program updates
+                    : qApp->translate("tremotesf", "Check for &Updates...")
             );
             checkForUpdatesAction->setMenuRole(QAction::ApplicationSpecificRole);
-            QObject::connect(checkForUpdatesAction, &QAction::triggered, this, [this] {
-                mUpdateChecker->checkForUpdates(false);
+            QObject::connect(checkForUpdatesAction, &QAction::triggered, this, [this, devBuild] {
+                if (devBuild) {
+                    mUpdateChecker->checkForRelease();
+                } else {
+                    mUpdateChecker->checkForUpdates(false);
+                }
             });
             helpMenu->addSeparator();
 

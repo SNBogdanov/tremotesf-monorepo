@@ -44,10 +44,22 @@ namespace tremotesf {
         QString currentVersion() { return QCoreApplication::applicationVersion(); }
     }
 
+    bool isDevelopmentBuild() {
+#ifdef TREMOTESF_DEV_BUILD
+        return true;
+#else
+        return false;
+#endif
+    }
+
     UpdateChecker::UpdateChecker(QWidget* parentWindow)
         : QObject(parentWindow), mParentWindow(parentWindow), mNetwork(new QNetworkAccessManager(this)) {}
 
-    void UpdateChecker::checkForUpdates(bool silent) {
+    void UpdateChecker::checkForUpdates(bool silent) { check(silent, false); }
+
+    void UpdateChecker::checkForRelease() { check(false, true); }
+
+    void UpdateChecker::check(bool silent, bool releaseInstall) {
         if (mReply) {
             return;
         }
@@ -70,6 +82,20 @@ namespace tremotesf {
 
             if (reply->error() != QNetworkReply::NoError) {
                 warning().log("Update check failed: {}", reply->errorString());
+                if (reply->error() == QNetworkReply::ContentNotFoundError) {
+                    // The latest release exists but its update manifest is not published yet or
+                    // was removed. There is no newer version to install in that case.
+                    info().log("Update manifest not found, assuming no updates");
+                    if (!silent) {
+                        QMessageBox::information(
+                            mParentWindow,
+                            qApp->translate("tremotesf", "Check for Updates"),
+                            qApp->translate("tremotesf", "You are using the latest version (%1).")
+                                .arg(currentVersion())
+                        );
+                    }
+                    return;
+                }
                 if (!silent) {
                     showError(
                         qApp->translate("tremotesf", "Failed to check for updates: %1").arg(reply->errorString())
@@ -98,7 +124,8 @@ namespace tremotesf {
                 return;
             }
 
-            if (QVersionNumber::compare(remoteVersion, localVersion) <= 0) {
+            const int versionComparison = QVersionNumber::compare(remoteVersion, localVersion);
+            if (!releaseInstall && versionComparison <= 0) {
                 info().log("No updates available, latest version: {}", version);
                 if (!silent) {
                     QMessageBox::information(
@@ -120,15 +147,43 @@ namespace tremotesf {
                 return;
             }
 
+            QString dialogTitle{};
+            QString dialogText{};
+            if (releaseInstall && versionComparison <= 0) {
+                //: Dialog title when a development build offers the published release
+                dialogTitle = qApp->translate("tremotesf", "Return to Release");
+                if (versionComparison < 0) {
+                    dialogText = qApp->translate(
+                                     "tremotesf",
+                                     "The latest release (%1) is older than this development build (%2).\n\n"
+                                     "Install the release over the development build?"
+                    )
+                                     .arg(version, currentVersion());
+                } else {
+                    dialogText = qApp->translate(
+                                     "tremotesf",
+                                     "Reinstall the release build %1 over this development build?"
+                    )
+                                     .arg(version);
+                }
+                info().log("Release reinstall available: {}", version);
+            } else {
+                dialogTitle = qApp->translate("tremotesf", "Update Available");
+                dialogText = qApp->translate(
+                                 "tremotesf",
+                                 "Version %1 is available. Current version: %2.\n\nDownload and install it now?"
+                )
+                                 .arg(version, currentVersion());
+                info().log("Update available: {}", version);
+            }
+
             QMessageBox dialog(
                 QMessageBox::Question,
-                qApp->translate("tremotesf", "Update Available"),
-                qApp->translate("tremotesf", "Version %1 is available. Current version: %2.\n\nDownload and install it now?")
-                    .arg(version, currentVersion()),
+                dialogTitle,
+                dialogText,
                 QMessageBox::Yes | QMessageBox::No,
                 mParentWindow
             );
-            info().log("Update available: {}", version);
             dialog.setDefaultButton(QMessageBox::Yes);
             if (dialog.exec() != QMessageBox::Yes) {
                 return;

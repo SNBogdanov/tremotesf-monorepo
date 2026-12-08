@@ -14,6 +14,9 @@ class QUrl;
 class QWidget;
 
 namespace tremotesf {
+    /// True when this binary was built as a development iteration build.
+    [[nodiscard]] bool isDevelopmentBuild();
+
     class UpdateChecker final : public QObject {
         Q_OBJECT
 
@@ -22,7 +25,12 @@ namespace tremotesf {
 
         void checkForUpdates(bool silent);
 
+        /// Checks the latest published release and offers to install it even when it is the same
+        /// version as this development build or older.
+        void checkForRelease();
+
     private:
+        void check(bool silent, bool releaseInstall);
         void downloadUpdate(const QUrl& url, const QString& sha256, const QString& version);
 #ifdef Q_OS_WIN
         void installUpdateAndRestart(const QString& msiPath);

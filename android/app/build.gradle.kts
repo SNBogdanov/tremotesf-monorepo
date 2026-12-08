@@ -34,8 +34,8 @@ android {
     defaultConfig {
         // Fork application ID so that this build can be installed alongside the official Tremotesf
         applicationId = "io.github.snbogdanov.tremotesf"
-        versionCode = 30006
-        versionName = "3.0.6"
+        versionCode = 30007
+        versionName = "3.0.7"
     }
 
     if (keystoreProperties != null) {

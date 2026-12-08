@@ -275,6 +275,9 @@ target_compile_definitions(
     TREMOTESF_VERSION="${PROJECT_VERSION}"
     FMT_VERSION_MAJOR=${fmt_VERSION_MAJOR}
 )
+if (TREMOTESF_DEV_BUILD)
+    target_compile_definitions(tremotesf_objects PUBLIC TREMOTESF_DEV_BUILD)
+endif()
 if (registrable_domain_qt)
     target_compile_definitions(tremotesf_objects PUBLIC TREMOTESF_REGISTRABLE_DOMAIN_QT)
 else ()

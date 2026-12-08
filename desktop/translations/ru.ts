@@ -3135,6 +3135,26 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
         <translation>Доступно обновление</translation>
     </message>
     <message>
+        <source>Return to &amp;Release...</source>
+        <translation>Вернуться на &amp;релиз...</translation>
+    </message>
+    <message>
+        <source>Return to Release</source>
+        <translation>Возврат на релиз</translation>
+    </message>
+    <message>
+        <source>The latest release (%1) is older than this development build (%2).
+
+Install the release over the development build?</source>
+        <translation>Последний релиз (%1) старше этой dev-сборки (%2).
+
+Установить релиз поверх dev-сборки?</translation>
+    </message>
+    <message>
+        <source>Reinstall the release build %1 over this development build?</source>
+        <translation>Переустановить релизную сборку %1 поверх этой dev-сборки?</translation>
+    </message>
+    <message>
         <source>Version %1 is available. Current version: %2.
 
 Download and install it now?</source>
