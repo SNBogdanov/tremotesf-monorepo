@@ -3143,12 +3143,8 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
         <translation>Возврат на релиз</translation>
     </message>
     <message>
-        <source>The latest release (%1) is older than this development build (%2).
-
-Install the release over the development build?</source>
-        <translation>Последний релиз (%1) старше этой dev-сборки (%2).
-
-Установить релиз поверх dev-сборки?</translation>
+        <source>The latest release (%1) is older than this development build (%2); nothing to install.</source>
+        <translation>Последний релиз (%1) старше этой dev-сборки (%2); устанавливать нечего.</translation>
     </message>
     <message>
         <source>Reinstall the release build %1 over this development build?</source>

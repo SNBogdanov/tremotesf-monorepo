@@ -75,7 +75,7 @@ namespace tremotesf {
         timeout->setSingleShot(true);
         timeout->start(15000);
         QObject::connect(timeout, &QTimer::timeout, mReply, &QNetworkReply::abort);
-        QObject::connect(mReply, &QNetworkReply::finished, this, [this, silent] {
+        QObject::connect(mReply, &QNetworkReply::finished, this, [this, silent, releaseInstall] {
             auto* reply = mReply;
             mReply = nullptr;
             reply->deleteLater();
@@ -147,25 +147,32 @@ namespace tremotesf {
                 return;
             }
 
+            if (releaseInstall && versionComparison < 0) {
+                info().log("Latest release is older than this development build: {}", version);
+                if (!silent) {
+                    QMessageBox::information(
+                        mParentWindow,
+                        //: Dialog title when a development build checks the published release
+                        qApp->translate("tremotesf", "Return to Release"),
+                        qApp->translate(
+                            "tremotesf",
+                            "The latest release (%1) is older than this development build (%2); nothing to install."
+                        ).arg(version, currentVersion())
+                    );
+                }
+                return;
+            }
+
             QString dialogTitle{};
             QString dialogText{};
-            if (releaseInstall && versionComparison <= 0) {
+            if (releaseInstall && versionComparison == 0) {
                 //: Dialog title when a development build offers the published release
                 dialogTitle = qApp->translate("tremotesf", "Return to Release");
-                if (versionComparison < 0) {
-                    dialogText = qApp->translate(
-                                     "tremotesf",
-                                     "The latest release (%1) is older than this development build (%2).\n\n"
-                                     "Install the release over the development build?"
-                    )
-                                     .arg(version, currentVersion());
-                } else {
-                    dialogText = qApp->translate(
-                                     "tremotesf",
-                                     "Reinstall the release build %1 over this development build?"
-                    )
-                                     .arg(version);
-                }
+                dialogText = qApp->translate(
+                                 "tremotesf",
+                                 "Reinstall the release build %1 over this development build?"
+                )
+                                 .arg(version);
                 info().log("Release reinstall available: {}", version);
             } else {
                 dialogTitle = qApp->translate("tremotesf", "Update Available");
