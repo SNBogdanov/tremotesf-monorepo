@@ -1578,7 +1578,29 @@ namespace tremotesf {
             }
         }
 
+        void updateSelectedTorrentsSize() {
+            auto* const bar = qobject_cast<MainWindowStatusBar*>(mWindow->statusBar());
+            if (!bar) {
+                return;
+            }
+            const auto selectedRows = mTorrentsView.selectionModel()->selectedRows();
+            if (selectedRows.isEmpty()) {
+                bar->setSelectedTorrentsSize(std::nullopt);
+                return;
+            }
+
+            const bool hasWantedSizes =
+                mViewModel.rpc()->serverSettings()->data().hasForkFeature("wanted_sizes/v1"_L1);
+            qint64 size = 0;
+            for (const QModelIndex& index : selectedRows) {
+                const auto* const torrent = mTorrentsModel.torrentAtIndex(mTorrentsProxyModel.mapToSource(index));
+                size += hasWantedSizes ? torrent->data().wantedSize : torrent->data().sizeWhenDone;
+            }
+            bar->setSelectedTorrentsSize(size);
+        }
+
         void updateTorrentActions() {
+            updateSelectedTorrentsSize();
             mWhisparrRenameAction->setVisible(isWhisparrConfigured());
             mMetadataOnlyAction->setVisible(
                 mViewModel.rpc()->serverSettings()->data().hasForkFeature("metadata_only/v1"_L1)

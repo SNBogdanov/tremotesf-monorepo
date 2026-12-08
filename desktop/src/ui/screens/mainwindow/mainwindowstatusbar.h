@@ -29,6 +29,10 @@ namespace tremotesf {
         /// label when nothing is selected.
         void setSelectedFilesSize(std::optional<qint64> size);
 
+        /// Shows the total size of the torrents selected in the torrents list, or hides the label
+        /// when nothing is selected.
+        void setSelectedTorrentsSize(std::optional<qint64> size);
+
     protected:
         bool event(QEvent* event) override;
 
@@ -46,6 +50,7 @@ namespace tremotesf {
         StatusBarSeparator* mFirstSeparator{};
         QLabel* mStatusLabel{};
         QLabel* mTemporaryFreeSpaceLabel{};
+        QLabel* mSelectedTorrentsSizeLabel{};
         QLabel* mSelectedFilesSizeLabel{};
         QAction* mAltSpeedLimitsAction{};
     };

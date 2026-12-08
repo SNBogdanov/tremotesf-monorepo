@@ -1878,6 +1878,11 @@ Peers list column title</extracomment>
         <translation>Выбранные файлы: %1</translation>
     </message>
     <message>
+        <source>Selected torrents: %1</source>
+        <extracomment>Status bar text, %1 is the total size of the torrents selected in the torrents list</extracomment>
+        <translation>Выбранные торренты: %1</translation>
+    </message>
+    <message>
         <source>Expand All</source>
         <translation>Развернуть всё</translation>
     </message>

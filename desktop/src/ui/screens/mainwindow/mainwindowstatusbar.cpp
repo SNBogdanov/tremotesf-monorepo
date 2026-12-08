@@ -4,6 +4,8 @@
 
 #include "mainwindowstatusbar.h"
 
+#include <algorithm>
+#include <limits>
 #include <ranges>
 
 #include <QAction>
@@ -51,6 +53,11 @@ namespace tremotesf {
         mServerSpacer = new QWidget(this);
         mServerSpacer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         mLayout->addWidget(mServerSpacer);
+
+        mSelectedTorrentsSizeLabel = new QLabel(this);
+        mSelectedTorrentsSizeLabel->setContentsMargins(0, 0, 8, 0);
+        mSelectedTorrentsSizeLabel->hide();
+        mLayout->addWidget(mSelectedTorrentsSizeLabel);
 
         mSelectedFilesSizeLabel = new QLabel(this);
         mSelectedFilesSizeLabel->setContentsMargins(0, 0, 8, 0);
@@ -110,6 +117,55 @@ namespace tremotesf {
         mTemporaryFreeSpaceLabel->hide();
         mLayout->addWidget(mTemporaryFreeSpaceLabel);
 
+        const auto labelWidth = [](const QLabel* label, const QString& text) {
+            const auto margins = label->contentsMargins();
+            return label->fontMetrics().horizontalAdvance(text) + margins.left() + margins.right();
+        };
+        const auto widestByteSize =
+            formatutils::formatByteSize(1023LL * 1024 * 1024 * 1024 + 900LL * 1024 * 1024);
+        const auto widestSpeed = formatutils::formatByteSpeed(1023LL * 1024 * 1024 * 1024);
+        const auto widestLimit = formatutils::formatSpeedLimit(std::numeric_limits<int>::max());
+        const auto speedSample = QStringLiteral("%1 (%2)").arg(widestSpeed, widestLimit);
+        downloadSpeedLabel->setFixedWidth(labelWidth(downloadSpeedLabel, speedSample));
+        uploadSpeedLabel->setFixedWidth(labelWidth(uploadSpeedLabel, speedSample));
+        freeSpaceLabel->setFixedWidth(
+            labelWidth(freeSpaceLabel, qApp->translate("tremotesf", "Free space: %1").arg(widestByteSize))
+        );
+        mTemporaryFreeSpaceLabel->setFixedWidth(
+            labelWidth(
+                mTemporaryFreeSpaceLabel,
+                qApp->translate("tremotesf", "Free space in temporary folder: %1").arg(widestByteSize)
+            )
+        );
+        mSelectedTorrentsSizeLabel->setFixedWidth(
+            labelWidth(
+                mSelectedTorrentsSizeLabel,
+                qApp->translate("tremotesf", "Selected torrents: %1").arg(widestByteSize)
+            )
+        );
+        mSelectedFilesSizeLabel->setFixedWidth(
+            labelWidth(
+                mSelectedFilesSizeLabel,
+                qApp->translate("tremotesf", "Selected files: %1").arg(widestByteSize)
+            )
+        );
+
+        int statusLabelWidth = 0;
+        for (const auto& status : {
+                 qApp->translate("tremotesf", "Disconnected"),
+                 qApp->translate("tremotesf", "Timed out"),
+                 qApp->translate("tremotesf", "Connection error"),
+                 qApp->translate("tremotesf", "Authentication error"),
+                 qApp->translate("tremotesf", "Parse error"),
+                 qApp->translate("tremotesf", "Server is too new"),
+                 qApp->translate("tremotesf", "Server is too old"),
+                 qApp->translate("tremotesf", "Connecting..."),
+                 qApp->translate("tremotesf", "Connected"),
+             }) {
+            statusLabelWidth = std::max(statusLabelWidth, labelWidth(mStatusLabel, status));
+        }
+        mStatusLabel->setFixedWidth(statusLabelWidth);
+
         updateLayout();
         QObject::connect(mRpc, &Rpc::connectionStateChanged, this, &MainWindowStatusBar::updateLayout);
         QObject::connect(Servers::instance(), &Servers::hasServersChanged, this, &MainWindowStatusBar::updateLayout);
@@ -166,9 +222,8 @@ namespace tremotesf {
             if (usingTemporaryDirectory && incompleteDirFreeSpace.has_value()) {
                 mTemporaryFreeSpaceLabel->setText(qApp->translate("tremotesf", "Free space in temporary folder: %1")
                                                       .arg(formatutils::formatByteSize(*incompleteDirFreeSpace)));
-                mTemporaryFreeSpaceLabel->show();
             } else {
-                mTemporaryFreeSpaceLabel->hide();
+                mTemporaryFreeSpaceLabel->clear();
             }
         };
         updateSpeedAndFreeSpaceLabels();
@@ -236,16 +291,26 @@ namespace tremotesf {
         mAltSpeedLimitsButton->setAutoRaise(!enabled);
     }
 
+    void MainWindowStatusBar::setSelectedTorrentsSize(std::optional<qint64> size) {
+        if (!size.has_value()) {
+            mSelectedTorrentsSizeLabel->clear();
+            return;
+        }
+        //: Status bar text, %1 is the total size of the torrents selected in the torrents list
+        mSelectedTorrentsSizeLabel->setText(
+            qApp->translate("tremotesf", "Selected torrents: %1").arg(formatutils::formatByteSize(*size))
+        );
+    }
+
     void MainWindowStatusBar::setSelectedFilesSize(std::optional<qint64> size) {
         if (!size.has_value()) {
-            mSelectedFilesSizeLabel->hide();
+            mSelectedFilesSizeLabel->clear();
             return;
         }
         //: Status bar text, %1 is the total size of the files selected in the files tab
         mSelectedFilesSizeLabel->setText(
             qApp->translate("tremotesf", "Selected files: %1").arg(formatutils::formatByteSize(*size))
         );
-        mSelectedFilesSizeLabel->show();
     }
 
     StatusBarSeparator::StatusBarSeparator(QWidget* parent) : QWidget(parent) {
