@@ -92,7 +92,9 @@ namespace tremotesf::whisparr {
 
         QUrlQuery query{};
         query.addQueryItem("title"_L1, fileName);
-        query.addQueryItem("path"_L1, fullPath);
+        if (!fullPath.isEmpty()) {
+            query.addQueryItem("path"_L1, fullPath);
+        }
         url.setQuery(query);
         return url;
     }

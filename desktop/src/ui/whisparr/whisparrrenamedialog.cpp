@@ -58,6 +58,23 @@ namespace tremotesf {
             }
             return baseName + QStringLiteral(".") + suffix;
         }
+
+        /// True when the torrent contains exactly one video file, ignoring extras such as .nfo,
+        /// .txt and files in sample directories.
+        bool hasSingleMediaFile(const Torrent* torrent) {
+            if (!torrent) {
+                return false;
+            }
+            int count = 0;
+            for (const auto& file : torrent->files()) {
+                if (whisparr::isVideoFile(file.path) && !whisparr::isInSampleDirectory(file.path)) {
+                    if (++count > 1) {
+                        return false;
+                    }
+                }
+            }
+            return count == 1;
+        }
     }
 
     WhisparrRenameDialog::WhisparrRenameDialog(
@@ -252,7 +269,7 @@ namespace tremotesf {
             auto& entry = mEntries[mCurrentIndex];
             const auto usedTitle = parseTitle(entry);
             const auto* torrent = entry.torrent.data();
-            const bool singleFile = torrent && torrent->files().size() == 1;
+            const bool singleMediaFile = hasSingleMediaFile(torrent);
             bool tryTorrentNameFallback = false;
             const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (httpStatus == 401) {
@@ -308,7 +325,7 @@ namespace tremotesf {
                 }
 
                 if (newFileName.isEmpty()) {
-                    if (singleFile && !episodes.isEmpty()
+                    if (singleMediaFile && !episodes.isEmpty()
                         && (entry.useTorrentName || entry.torrentName == usedTitle)) {
                         // Whisparr recognized the torrent name but did not return a file name for
                         // it: use the recognized torrent name and keep the original extension.
@@ -328,9 +345,9 @@ namespace tremotesf {
                 }
             }
 
-            if (tryTorrentNameFallback && singleFile && !entry.useTorrentName && !entry.torrentName.isEmpty()
-                && entry.torrentName != usedTitle) {
-                // The file name was not recognized: try the torrent name as the parse title.
+            if (tryTorrentNameFallback && singleMediaFile && !entry.useTorrentName && !entry.torrentName.isEmpty()) {
+                // The file name was not recognized: try the torrent name without the file path, as
+                // the path can make Whisparr resolve the site from the file name instead.
                 entry.useTorrentName = true;
                 entry.error.clear();
                 updateTableRow(static_cast<int>(mCurrentIndex));
@@ -445,7 +462,7 @@ namespace tremotesf {
     QString WhisparrRenameDialog::parseTitle(const Entry& entry) const {
         const auto fileName = QFileInfo(entry.oldPath).fileName();
         const auto* torrent = entry.torrent.data();
-        if (!torrent || torrent->files().size() != 1) {
+        if (!hasSingleMediaFile(torrent)) {
             return fileName;
         }
         if (entry.useTorrentName) {
@@ -457,7 +474,13 @@ namespace tremotesf {
     }
 
     QUrl WhisparrRenameDialog::parseUrl(const Entry& entry) const {
-        return whisparr::parseUrl(mBaseUrl, parseTitle(entry), entry.fullPath);
+        // When parsing the torrent name, omit the path: the individual file path makes Whisparr
+        // resolve the site from the file name and can override the recognized torrent title.
+        return whisparr::parseUrl(
+            mBaseUrl,
+            parseTitle(entry),
+            entry.useTorrentName ? QString{} : entry.fullPath
+        );
     }
 
     void WhisparrRenameDialog::accept() {
