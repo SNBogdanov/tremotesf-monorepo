@@ -315,16 +315,9 @@ namespace tremotesf {
                     }
                 }
                 if (newFileName.isEmpty()) {
-                    for (const auto& candidateValue : candidates) {
-                        const auto fileName = candidateValue.toObject().value("fileName"_L1).toString();
-                        if (!fileName.isEmpty()) {
-                            newFileName = fileName;
-                            break;
-                        }
-                    }
-                }
-
-                if (newFileName.isEmpty()) {
+                    // Do not fall back to the first candidate when no episode matched: the
+                    // candidates list is not ordered by relevance and its first item may belong to
+                    // a different scene (for example, a nearby date).
                     if (singleMediaFile && !episodes.isEmpty()
                         && (entry.useTorrentName || entry.torrentName == usedTitle)) {
                         // Whisparr recognized the torrent name but did not return a file name for
