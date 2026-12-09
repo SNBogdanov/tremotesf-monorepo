@@ -47,6 +47,17 @@ namespace tremotesf {
             }
             return directory + QStringLiteral("/") + newFileName;
         }
+
+        /// Appends the extension of the original file to a base name that came from the torrent
+        /// name. The torrent name itself is used as-is, even if it contains dots.
+        QString appendOriginalExtension(const QString& baseName, const QString& oldPath) {
+            const auto suffix = QFileInfo(oldPath).suffix();
+            if (suffix.isEmpty()
+                || QFileInfo(baseName).suffix().compare(suffix, Qt::CaseInsensitive) == 0) {
+                return baseName;
+            }
+            return baseName + QStringLiteral(".") + suffix;
+        }
     }
 
     WhisparrRenameDialog::WhisparrRenameDialog(
@@ -239,6 +250,10 @@ namespace tremotesf {
             mReply = nullptr;
 
             auto& entry = mEntries[mCurrentIndex];
+            const auto usedTitle = parseTitle(entry);
+            const auto* torrent = entry.torrent.data();
+            const bool singleFile = torrent && torrent->files().size() == 1;
+            bool tryTorrentNameFallback = false;
             const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (httpStatus == 401) {
                 entry.error = qApp->translate("tremotesf", "Invalid Whisparr API key");
@@ -254,6 +269,7 @@ namespace tremotesf {
                 }
             } else if (httpStatus == 204) {
                 entry.error = qApp->translate("tremotesf", "File was not recognized");
+                tryTorrentNameFallback = true;
             } else if (httpStatus != 200) {
                 entry.error = qApp->translate("tremotesf", "Whisparr returned HTTP status %1").arg(httpStatus);
             } else {
@@ -291,6 +307,17 @@ namespace tremotesf {
                     }
                 }
 
+                if (newFileName.isEmpty()) {
+                    if (singleFile && !episodes.isEmpty()
+                        && (entry.useTorrentName || entry.torrentName == usedTitle)) {
+                        // Whisparr recognized the torrent name but did not return a file name for
+                        // it: use the recognized torrent name and keep the original extension.
+                        newFileName = appendOriginalExtension(entry.torrentName, entry.oldPath);
+                    } else if (!entry.useTorrentName) {
+                        tryTorrentNameFallback = true;
+                    }
+                }
+
                 if (!newFileName.isEmpty()) {
                     const auto newName = whisparr::ensureFileExtension(newFileName, oldName);
                     entry.newPath = replaceFileName(entry.oldPath, newName);
@@ -299,6 +326,17 @@ namespace tremotesf {
                 } else {
                     entry.error = qApp->translate("tremotesf", "File was not recognized");
                 }
+            }
+
+            if (tryTorrentNameFallback && singleFile && !entry.useTorrentName && !entry.torrentName.isEmpty()
+                && entry.torrentName != usedTitle) {
+                // The file name was not recognized: try the torrent name as the parse title.
+                entry.useTorrentName = true;
+                entry.error.clear();
+                updateTableRow(static_cast<int>(mCurrentIndex));
+                reply->deleteLater();
+                QTimer::singleShot(0, this, &WhisparrRenameDialog::startNextRequest);
+                return;
             }
 
             updateTableRow(static_cast<int>(mCurrentIndex));
@@ -404,16 +442,22 @@ namespace tremotesf {
                                   .arg(mEntries.size()));
     }
 
-    QUrl WhisparrRenameDialog::parseUrl(const Entry& entry) const {
+    QString WhisparrRenameDialog::parseTitle(const Entry& entry) const {
         const auto fileName = QFileInfo(entry.oldPath).fileName();
-        // A single file is the whole torrent, so the topic name describes it better. For a
-        // multi-file torrent the topic names the pack, not an individual episode, so the file name
-        // is kept there.
         const auto* torrent = entry.torrent.data();
-        const auto title = (torrent && torrent->files().size() == 1)
-                               ? whisparr::preferredTitle(torrent->data().topicName, fileName)
-                               : fileName;
-        return whisparr::parseUrl(mBaseUrl, title, entry.fullPath);
+        if (!torrent || torrent->files().size() != 1) {
+            return fileName;
+        }
+        if (entry.useTorrentName) {
+            return entry.torrentName;
+        }
+        // A single file is the whole torrent, so the topic name describes it better. The torrent
+        // name is tried as a fallback when the file name is not recognized.
+        return whisparr::preferredTitle(torrent->data().topicName, fileName);
+    }
+
+    QUrl WhisparrRenameDialog::parseUrl(const Entry& entry) const {
+        return whisparr::parseUrl(mBaseUrl, parseTitle(entry), entry.fullPath);
     }
 
     void WhisparrRenameDialog::accept() {

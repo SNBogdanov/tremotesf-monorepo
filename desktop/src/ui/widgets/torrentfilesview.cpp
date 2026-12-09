@@ -13,7 +13,9 @@
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QLineEdit>
 #include <QMenu>
+#include <QTimer>
 
 #include "rpc/mounteddirectoriesutils.h"
 #include "rpc/serversettings.h"
@@ -36,6 +38,46 @@
 using namespace Qt::StringLiterals;
 
 namespace tremotesf {
+    namespace {
+        /// Selects the file name without its extension when editing starts, so that the extension
+        /// is kept when text is pasted from the clipboard.
+        class TorrentFilesViewDelegate final : public TooltipWhenElidedDelegate {
+        public:
+            explicit TorrentFilesViewDelegate(TorrentFilesProxyModel* proxyModel, QObject* parent)
+                : TooltipWhenElidedDelegate(parent), mProxyModel(proxyModel) {}
+
+            QWidget* createEditor(
+                QWidget* parent, const QStyleOptionViewItem& option, const QModelIndex& index
+            ) const override {
+                auto* const editor = TooltipWhenElidedDelegate::createEditor(parent, option, index);
+                auto* const lineEdit = qobject_cast<QLineEdit*>(editor);
+                if (!lineEdit) {
+                    return editor;
+                }
+
+                int selectionLength = lineEdit->text().size();
+                const auto* const entry = static_cast<const TorrentFilesModelEntry*>(
+                    mProxyModel->mapToSource(index).internalPointer()
+                );
+                if (entry && !entry->isDirectory()) {
+                    const auto dotIndex = lineEdit->text().lastIndexOf(u'.');
+                    if (dotIndex > 0) {
+                        selectionLength = dotIndex;
+                    }
+                }
+                if (selectionLength > 0) {
+                    QTimer::singleShot(0, lineEdit, [lineEdit, selectionLength] {
+                        lineEdit->setSelection(0, selectionLength);
+                    });
+                }
+                return editor;
+            }
+
+        private:
+            TorrentFilesProxyModel* mProxyModel;
+        };
+    }
+
     TorrentFilesView::TorrentFilesView(LocalTorrentFilesModel* model, Rpc* rpc, QWidget* parent)
         : QTreeView(parent),
           mLocalFile(true),
@@ -45,7 +87,7 @@ namespace tremotesf {
           )),
           mRpc(rpc) {
         init();
-        setItemDelegate(new TooltipWhenElidedDelegate(this));
+        setItemDelegate(new TorrentFilesViewDelegate(mProxyModel, this));
         if (!header()->restoreState(Settings::instance()->get_localTorrentFilesViewHeaderState())) {
             sortByColumn(model->columnNumber(BaseTorrentFilesModel::Column::Name), Qt::AscendingOrder);
         }
@@ -60,7 +102,7 @@ namespace tremotesf {
           )),
           mRpc(rpc) {
         init();
-        setItemDelegate(new TooltipWhenElidedDelegate(this));
+        setItemDelegate(new TorrentFilesViewDelegate(mProxyModel, this));
         setItemDelegateForColumn(
             model->columnNumber(BaseTorrentFilesModel::Column::ProgressBar),
             new ProgressBarDelegate(TorrentFilesModel::SortRole, this)

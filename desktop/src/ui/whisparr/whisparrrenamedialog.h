@@ -46,6 +46,7 @@ namespace tremotesf {
             bool parsed{};
             bool changed{};
             bool renamed{};
+            bool useTorrentName{};
             QString renameError{};
 
             [[nodiscard]] QString targetFullPath() const {
@@ -62,6 +63,7 @@ namespace tremotesf {
         void updateTableRow(int row);
         void updateStatus();
         [[nodiscard]] QUrl parseUrl(const Entry& entry) const;
+        [[nodiscard]] QString parseTitle(const Entry& entry) const;
 
         Rpc* mRpc{};
         QVector<Torrent*> mTorrents{};
