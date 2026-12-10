@@ -746,6 +746,21 @@ namespace tremotesf {
              {idleQueueLimitedKey, mData.idleQueueLimited},
              {idleQueueLimitKey, mData.idleQueueLimit},
 
+             {autoPriorityEnabledKey, mData.autoPriorityEnabled},
+             {autoPriorityMaxHighKey, mData.autoPriorityMaxHigh},
+             {autoPrioritySortKey, autoPrioritySortMapper.toJsonConstant(mData.autoPrioritySort)},
+             {queueMoveToEndEnabledKey, mData.queueMoveToEndEnabled},
+             {queueMoveToEndMinutesKey, mData.queueMoveToEndMinutes},
+
+             {minFreeSpaceKey, QJsonArray::fromStringList(mData.minFreeSpace)},
+             {minFreeSpaceResumeMarginKey, mData.minFreeSpaceResumeMargin},
+             {moveCompletedTorrentsEnabledKey, mData.moveCompletedTorrentsEnabled},
+             {movePartialFilesEnabledKey, mData.movePartialFilesEnabled},
+             {forceFinishPartialFilesEnabledKey, mData.forceFinishPartialFilesEnabled},
+             {scriptTorrentDoneRemoveTorrentEnabledKey, mData.scriptTorrentDoneRemoveTorrentEnabled},
+             {scriptTorrentDoneRemoveTempFilesEnabledKey, mData.scriptTorrentDoneRemoveTempFilesEnabled},
+             {scriptTorrentDoneRemoveAllFilesEnabledKey, mData.scriptTorrentDoneRemoveAllFilesEnabled},
+
              {downloadSpeedLimitedKey, mData.downloadSpeedLimited},
              {downloadSpeedLimitKey, mData.downloadSpeedLimit},
              {uploadSpeedLimitedKey, mData.uploadSpeedLimited},
