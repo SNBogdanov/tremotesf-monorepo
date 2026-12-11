@@ -35,10 +35,71 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
-$lockScript = 'C:\Users\SERGEYBO\.config\opencode\bin\build-lock.ps1'
-$javaHome = 'C:\Users\SERGEYBO\Documents\Projects\_tools\jdk21\jdk-21.0.13+9'
-$androidSdk = 'C:\Users\SERGEYBO\Documents\Projects\_tools\android-sdk'
+$lockCandidates = @(
+    (Join-Path $env:USERPROFILE '.config\opencode\bin\build-lock.ps1'),
+    'C:\Users\SERGEYBO\.config\opencode\bin\build-lock.ps1',
+    'C:\Windows\ServiceProfiles\LocalService\.config\opencode\bin\build-lock.ps1'
+)
+if ($env:OPENCODE_BUILD_LOCK) { $lockCandidates = @($env:OPENCODE_BUILD_LOCK) + $lockCandidates }
+$lockScript = $null
+foreach ($candidate in $lockCandidates) {
+    if (Test-Path -LiteralPath $candidate) { $lockScript = $candidate; break }
+}
+if (-not $lockScript) { $lockScript = $lockCandidates[0] }
 $androidDir = Join-Path $repoRoot 'android'
+
+function Test-Jdk21 {
+    param([string]$Path)
+    $java = Join-Path $Path 'bin\java.exe'
+    if (-not (Test-Path -LiteralPath $java)) { return $false }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = (& $java -version 2>&1 | Out-String)
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    return ($output -match 'version "21[\.\"]')
+}
+
+function Find-JavaHome {
+    if ($env:JAVA_HOME -and (Test-Jdk21 $env:JAVA_HOME)) { return $env:JAVA_HOME }
+    $jdkRoot = Join-Path $env:USERPROFILE 'Documents\Projects\_tools\jdk21'
+    $candidates = @((Join-Path $jdkRoot 'current'))
+    if (Test-Path -LiteralPath $jdkRoot) {
+        Get-ChildItem -LiteralPath $jdkRoot -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | ForEach-Object { $candidates += $_.FullName }
+    }
+    if ($env:ProgramFiles) {
+        $adoptium = Join-Path $env:ProgramFiles 'Eclipse Adoptium'
+        if (Test-Path -LiteralPath $adoptium) {
+            Get-ChildItem -LiteralPath $adoptium -Directory -Filter 'jdk-21*' -ErrorAction SilentlyContinue |
+                ForEach-Object { $candidates += $_.FullName }
+        }
+    }
+    foreach ($candidate in $candidates) {
+        if (Test-Jdk21 $candidate) { return $candidate }
+    }
+    throw 'JDK 21 не найден. Запустите .\setup-build-env.ps1 -Install'
+}
+
+function Find-AndroidSdkPath {
+    $candidates = @()
+    if ($env:ANDROID_HOME) { $candidates += $env:ANDROID_HOME }
+    if ($env:ANDROID_SDK_ROOT) { $candidates += $env:ANDROID_SDK_ROOT }
+    $candidates += (Join-Path $env:USERPROFILE 'Documents\Projects\_tools\android-sdk')
+    if ($env:LOCALAPPDATA) { $candidates += (Join-Path $env:LOCALAPPDATA 'Android\Sdk') }
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath (Join-Path $candidate 'platform-tools\adb.exe'))) { return $candidate }
+    }
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+    }
+    throw 'Android SDK не найден. Запустите .\setup-build-env.ps1 -Install'
+}
+
+$javaHome = Find-JavaHome
+$androidSdk = Find-AndroidSdkPath
 
 $logDir = Join-Path $repoRoot 'build\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -48,28 +109,34 @@ function ConvertTo-TaskPart([string]$Value) {
     return $Value.Substring(0, 1).ToUpperInvariant() + $Value.Substring(1)
 }
 
-# --- Глобальный лок: одна сборка одновременно во всём окружении ---
+# --- Глобальный лок: есть только в окружении opencode, на обычной машине его нет ---
+$lockAcquired = $false
 if (-not (Test-Path -LiteralPath $lockScript)) {
     $lockDir = Split-Path -Parent $lockScript
     $source = @(Join-Path $lockDir 'build-lock.copy.ps1') + @(
         Get-ChildItem -LiteralPath $lockDir -Filter 'build-lock.backup-*.ps1' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | ForEach-Object FullName
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $source) {
-        throw "Не найден $lockScript и нет копии для восстановления"
+    if ($source) {
+        Copy-Item -LiteralPath $source -Destination $lockScript
+        Write-Host "build-lock.ps1 восстановлен из $source"
+    } else {
+        Write-Warning "Глобальный build-lock.ps1 не найден ($lockScript) — собираю без глобального лока."
+        $lockScript = $null
     }
-    Copy-Item -LiteralPath $source -Destination $lockScript
-    Write-Host "build-lock.ps1 восстановлен из $source"
 }
 
-& powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript acquire -Project tremotesf -Kind android
-$lockExitCode = $LASTEXITCODE
-if ($lockExitCode -eq 2) {
-    Write-Host 'Лок сборки занят другой сборкой — ничего не собираю.'
-    exit 2
-}
-if ($lockExitCode -ne 0) {
-    throw "Не удалось взять лок сборки (exit $lockExitCode)"
+if ($lockScript) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript acquire -Project tremotesf -Kind android
+    $lockExitCode = $LASTEXITCODE
+    if ($lockExitCode -eq 2) {
+        Write-Host 'Лок сборки занят другой сборкой — ничего не собираю.'
+        exit 2
+    }
+    if ($lockExitCode -ne 0) {
+        throw "Не удалось взять лок сборки (exit $lockExitCode)"
+    }
+    $lockAcquired = $true
 }
 
 $process = [System.Diagnostics.Process]::GetCurrentProcess()
@@ -135,7 +202,9 @@ try {
         Stop-Transcript | Out-Null
     }
     $process.PriorityClass = $originalPriority
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript release -Project tremotesf | Out-Null
+    if ($lockAcquired) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript release -Project tremotesf | Out-Null
+    }
 }
 
 exit $exitCode

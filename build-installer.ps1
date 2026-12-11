@@ -20,12 +20,62 @@ param()
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = $PSScriptRoot
-$lockScript = 'C:\Users\SERGEYBO\.config\opencode\bin\build-lock.ps1'
-$vcvars = 'C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat'
-$vcpkgRoot = 'C:\Users\SERGEYBO\Documents\Projects\vcpkg'
-$cmakeBin = 'C:\Program Files\CMake\bin'
+$lockCandidates = @(
+    (Join-Path $env:USERPROFILE '.config\opencode\bin\build-lock.ps1'),
+    'C:\Users\SERGEYBO\.config\opencode\bin\build-lock.ps1',
+    'C:\Windows\ServiceProfiles\LocalService\.config\opencode\bin\build-lock.ps1'
+)
+if ($env:OPENCODE_BUILD_LOCK) { $lockCandidates = @($env:OPENCODE_BUILD_LOCK) + $lockCandidates }
+$lockScript = $null
+foreach ($candidate in $lockCandidates) {
+    if (Test-Path -LiteralPath $candidate) { $lockScript = $candidate; break }
+}
+if (-not $lockScript) { $lockScript = $lockCandidates[0] }
+$vcpkgRoot = if ($env:VCPKG_ROOT) { $env:VCPKG_ROOT } else { Join-Path $env:USERPROFILE 'Documents\Projects\vcpkg' }
 $buildDir = Join-Path $repoRoot 'desktop\out\build\windows-x86_64-msvc-vcpkg'
 $exeDir = Join-Path $buildDir 'src\Release'
+
+function Find-VcVarsPath {
+    $programFilesX86 = ${env:ProgramFiles(x86)}
+    if ($programFilesX86) {
+        $vswhere = Join-Path $programFilesX86 'Microsoft Visual Studio\Installer\vswhere.exe'
+        if (Test-Path -LiteralPath $vswhere) {
+            $previousPreference = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                $installation = (& $vswhere -products '*' -requires 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64' -latest -property installationPath | Out-String).Trim()
+            } finally {
+                $ErrorActionPreference = $previousPreference
+            }
+            if ($installation) {
+                $candidate = Join-Path $installation 'VC\Auxiliary\Build\vcvars64.bat'
+                if (Test-Path -LiteralPath $candidate) { return $candidate }
+            }
+        }
+    }
+    $fallbacks = @(
+        'C:\Program Files\Microsoft Visual Studio\18\Professional\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files\Microsoft Visual Studio\18\BuildTools\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat',
+        'C:\Program Files (x86)\Microsoft Visual Studio\2022\Professional\VC\Auxiliary\Build\vcvars64.bat'
+    )
+    foreach ($fallback in $fallbacks) {
+        if (Test-Path -LiteralPath $fallback) { return $fallback }
+    }
+    throw 'vcvars64.bat не найден. Установите Visual Studio с workload C++: .\setup-build-env.ps1 -Install'
+}
+$vcvars = Find-VcVarsPath
+
+function Find-CMakeDirectory {
+    if ($env:ProgramFiles) {
+        $candidate = Join-Path $env:ProgramFiles 'CMake\bin\cmake.exe'
+        if (Test-Path -LiteralPath $candidate) { return (Split-Path -Parent $candidate) }
+    }
+    $command = Get-Command 'cmake.exe' -ErrorAction SilentlyContinue
+    if ($command) { return (Split-Path -Parent $command.Source) }
+    throw 'cmake.exe не найден. Запустите .\setup-build-env.ps1 -Install'
+}
+$cmakeBin = Find-CMakeDirectory
 
 $logDir = Join-Path $repoRoot 'build\logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -38,28 +88,34 @@ function Copy-Tree([string]$Source, [string]$Destination) {
     }
 }
 
-# --- Глобальный лок: одна сборка одновременно во всём окружении ---
+# --- Глобальный лок: есть только в окружении opencode, на обычной машине его нет ---
+$lockAcquired = $false
 if (-not (Test-Path -LiteralPath $lockScript)) {
     $lockDir = Split-Path -Parent $lockScript
     $source = @(Join-Path $lockDir 'build-lock.copy.ps1') + @(
         Get-ChildItem -LiteralPath $lockDir -Filter 'build-lock.backup-*.ps1' -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | ForEach-Object FullName
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-    if (-not $source) {
-        throw "Не найден $lockScript и нет копии для восстановления"
+    if ($source) {
+        Copy-Item -LiteralPath $source -Destination $lockScript
+        Write-Host "build-lock.ps1 восстановлен из $source"
+    } else {
+        Write-Warning "Глобальный build-lock.ps1 не найден ($lockScript) — собираю без глобального лока."
+        $lockScript = $null
     }
-    Copy-Item -LiteralPath $source -Destination $lockScript
-    Write-Host "build-lock.ps1 восстановлен из $source"
 }
 
-& powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript acquire -Project tremotesf -Kind desktop
-$lockExitCode = $LASTEXITCODE
-if ($lockExitCode -eq 2) {
-    Write-Host 'Лок сборки занят другой сборкой — ничего не собираю.'
-    exit 2
-}
-if ($lockExitCode -ne 0) {
-    throw "Не удалось взять лок сборки (exit $lockExitCode)"
+if ($lockScript) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript acquire -Project tremotesf -Kind desktop
+    $lockExitCode = $LASTEXITCODE
+    if ($lockExitCode -eq 2) {
+        Write-Host 'Лок сборки занят другой сборкой — ничего не собираю.'
+        exit 2
+    }
+    if ($lockExitCode -ne 0) {
+        throw "Не удалось взять лок сборки (exit $lockExitCode)"
+    }
+    $lockAcquired = $true
 }
 
 $process = [System.Diagnostics.Process]::GetCurrentProcess()
@@ -80,6 +136,10 @@ try {
     # в профиле системной учётки, под которой тоже иногда запускаются сборки.
     $env:VCPKG_ROOT = $vcpkgRoot
     $env:PATH = "$cmakeBin;C:\Windows\ServiceProfiles\LocalService\.dotnet\tools;$env:USERPROFILE\.dotnet\tools;$vcpkgRoot;$env:PATH"
+    $wixDir = Join-Path $env:USERPROFILE 'Documents\Projects\_tools\wix4'
+    if (Test-Path -LiteralPath (Join-Path $wixDir 'wix.exe')) {
+        $env:PATH = "$wixDir;$env:PATH"
+    }
 
     Write-Host '=== CONFIGURE + BUILD (TREMOTESF_DEV_BUILD=OFF) ==='
     $configureAndBuild = "call `"$vcvars`" >nul" +
@@ -139,7 +199,9 @@ try {
         Stop-Transcript | Out-Null
     }
     $process.PriorityClass = $originalPriority
-    & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript release -Project tremotesf | Out-Null
+    if ($lockAcquired) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $lockScript release -Project tremotesf | Out-Null
+    }
 }
 
 exit $exitCode
