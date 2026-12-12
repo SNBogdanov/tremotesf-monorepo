@@ -41,6 +41,7 @@
 #include "bencodeparser.h"
 #include "formatutils.h"
 #include "rpc/rpc.h"
+#include "settings.h"
 #include "torrentfileparser.h"
 
 using namespace Qt::StringLiterals;
@@ -235,6 +236,8 @@ namespace tremotesf {
         mTable->verticalHeader()->setVisible(false);
         mTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Interactive);
         mTable->horizontalHeader()->setStretchLastSection(false);
+        mTable->horizontalHeader()->setSectionsClickable(true);
+        mTable->horizontalHeader()->setSortIndicatorShown(false);
         const std::array columnWidths{160, 320, 100, 130, 130, 220, 140, 150, 100};
         for (int i = 0; i < static_cast<int>(columnWidths.size()); ++i) {
             mTable->setColumnWidth(i, columnWidths[static_cast<size_t>(i)]);
@@ -304,7 +307,14 @@ namespace tremotesf {
             updateControls();
         });
         QObject::connect(mTable, &QTableWidget::itemSelectionChanged, this, &ArchiveManagerDialog::updateControls);
+        QObject::connect(
+            mTable->horizontalHeader(),
+            &QHeaderView::sectionClicked,
+            this,
+            &ArchiveManagerDialog::sortByColumn
+        );
 
+        loadSortSettings();
         updateControls();
         loadArchives();
     }
@@ -346,71 +356,164 @@ namespace tremotesf {
     }
 
     void ArchiveManagerDialog::loadPage() {
-        mRpc->requestArchive(
-            QJsonObject{
-                {u"action"_s, "list"_L1},
-                {u"archive"_s, currentArchive()},
-                {u"offset"_s, mOffset},
-                {u"limit"_s, pageSize},
-            },
-            this,
-            [this](ArchiveResponse response) {
-                if (!response.success) {
-                    showError(qApp->translate("tremotesf", "Failed to load archive entries."));
-                    return;
-                }
+        QJsonObject arguments{
+            {u"action"_s, "list"_L1},
+            {u"archive"_s, currentArchive()},
+            {u"offset"_s, mOffset},
+            {u"limit"_s, pageSize},
+        };
+        if (!mSortKey.isEmpty()) {
+            arguments.insert(u"sort_by"_s, mSortKey);
+            arguments.insert(u"sort_order"_s, mSortAscending ? u"asc"_s : u"desc"_s);
+        }
 
-                mTotal = response.arguments.value("total"_L1).toInt();
-                const QJsonArray entries = response.arguments.value("entries"_L1).toArray();
-                mTable->setRowCount(0);
-                for (const auto& entryValue : entries) {
-                    const QJsonObject entry = entryValue.toObject();
-                    const int row = mTable->rowCount();
-                    mTable->insertRow(row);
-
-                    const auto setText = [this, row](int column, const QString& text) {
-                        mTable->setItem(row, column, new QTableWidgetItem(text));
-                    };
-                    setText(0, entry.value("archive"_L1).toString());
-                    setText(1, entry.value("name"_L1).toString());
-                    mTable->item(row, 1)->setToolTip(entry.value("name"_L1).toString());
-                    setText(2, formatutils::formatByteSize(entry.value("totalSize"_L1).toVariant().toLongLong()));
-                    setText(3, formatUnixDate(entry.value("addedDate"_L1).toVariant().toLongLong()));
-                    setText(4, formatUnixDate(entry.value("archived_date"_L1).toVariant().toLongLong()));
-                    setText(5, entry.value("download-dir"_L1).toString());
-
-                    QStringList labels;
-                    const QJsonArray labelsArray = entry.value("labels"_L1).toArray();
-                    for (const auto& label : labelsArray) {
-                        if (label.isString()) {
-                            labels.append(label.toString());
-                        }
-                    }
-                    setText(6, labels.join(", "_L1));
-
-                    setText(7, metadataString(entry));
-                    setText(
-                        8,
-                        entry.value("local_data_deleted"_L1).toBool()
-                            //: Archive manager local data state
-                            ? qApp->translate("tremotesf", "deleted")
-                            //: Archive manager local data state
-                            : qApp->translate("tremotesf", "present")
-                    );
-
-                    mTable->item(row, 0)->setData(
-                        Qt::UserRole,
-                        entry.value("archive"_L1).toString() + u'\t' + entry.value("hashString"_L1).toString()
-                    );
-                }
-
-                mCountLabel->setText(
-                    //: Archive manager entry count, %1 is number of entries
-                    qApp->translate("tremotesf", "Entries: %1").arg(mTotal)
-                );
-                updateControls();
+        mRpc->requestArchive(std::move(arguments), this, [this](ArchiveResponse response) {
+            if (!response.success) {
+                showError(qApp->translate("tremotesf", "Failed to load archive entries."));
+                return;
             }
-        );
+
+            mTotal = response.arguments.value("total"_L1).toInt();
+            const QJsonArray entries = response.arguments.value("entries"_L1).toArray();
+            mTable->setRowCount(0);
+            for (const auto& entryValue : entries) {
+                const QJsonObject entry = entryValue.toObject();
+                const int row = mTable->rowCount();
+                mTable->insertRow(row);
+
+                const auto setText = [this, row](int column, const QString& text) {
+                    mTable->setItem(row, column, new QTableWidgetItem(text));
+                };
+                setText(0, entry.value("archive"_L1).toString());
+                setText(1, entry.value("name"_L1).toString());
+                mTable->item(row, 1)->setToolTip(entry.value("name"_L1).toString());
+                setText(2, formatutils::formatByteSize(entry.value("totalSize"_L1).toVariant().toLongLong()));
+                setText(3, formatUnixDate(entry.value("addedDate"_L1).toVariant().toLongLong()));
+                setText(4, formatUnixDate(entry.value("archived_date"_L1).toVariant().toLongLong()));
+                setText(5, entry.value("download-dir"_L1).toString());
+
+                QStringList labels;
+                const QJsonArray labelsArray = entry.value("labels"_L1).toArray();
+                for (const auto& label : labelsArray) {
+                    if (label.isString()) {
+                        labels.append(label.toString());
+                    }
+                }
+                setText(6, labels.join(", "_L1));
+
+                setText(7, metadataString(entry));
+                setText(
+                    8,
+                    entry.value("local_data_deleted"_L1).toBool()
+                        //: Archive manager local data state
+                        ? qApp->translate("tremotesf", "deleted")
+                        //: Archive manager local data state
+                        : qApp->translate("tremotesf", "present")
+                );
+
+                mTable->item(row, 0)->setData(
+                    Qt::UserRole,
+                    entry.value("archive"_L1).toString() + u'\t' + entry.value("hashString"_L1).toString()
+                );
+            }
+
+            mCountLabel->setText(
+                //: Archive manager entry count, %1 is number of entries
+                qApp->translate("tremotesf", "Entries: %1").arg(mTotal)
+            );
+            updateControls();
+        });
+    }
+
+    void ArchiveManagerDialog::sortByColumn(int column) {
+        const QString key = sortKeyForColumn(column);
+        if (key.isEmpty()) {
+            return;
+        }
+
+        if (mSortKey == key) {
+            if (mSortAscending) {
+                mSortAscending = false;
+            } else {
+                mSortKey.clear();
+                mSortAscending = true;
+            }
+        } else {
+            mSortKey = key;
+            mSortAscending = true;
+        }
+
+        saveSortSettings();
+        applySortIndicator();
+        mOffset = 0;
+        loadPage();
+    }
+
+    QString ArchiveManagerDialog::sortKeyForColumn(int column) {
+        switch (column) {
+        case 1:
+            return u"name"_s;
+        case 2:
+            return u"size"_s;
+        case 3:
+            return u"added_date"_s;
+        case 4:
+            return u"archived_date"_s;
+        case 5:
+            return u"folder"_s;
+        default:
+            return {};
+        }
+    }
+
+    int ArchiveManagerDialog::sortColumnForKey(const QString& key) {
+        if (key.isEmpty()) {
+            return -1;
+        }
+        if (key == u"name"_s) {
+            return 1;
+        }
+        if (key == u"size"_s) {
+            return 2;
+        }
+        if (key == u"added_date"_s) {
+            return 3;
+        }
+        if (key == u"archived_date"_s) {
+            return 4;
+        }
+        if (key == u"folder"_s) {
+            return 5;
+        }
+        return -1;
+    }
+
+    void ArchiveManagerDialog::loadSortSettings() {
+        mSortKey = Settings::instance()->get_archiveManagerSortKey();
+        mSortAscending = Settings::instance()->get_archiveManagerSortAscending();
+        if (!mSortKey.isEmpty() && sortColumnForKey(mSortKey) < 0) {
+            mSortKey.clear();
+        }
+        if (mSortKey.isEmpty()) {
+            mSortAscending = true;
+        }
+        applySortIndicator();
+    }
+
+    void ArchiveManagerDialog::saveSortSettings() const {
+        Settings::instance()->set_archiveManagerSortKey(mSortKey);
+        Settings::instance()->set_archiveManagerSortAscending(mSortAscending);
+    }
+
+    void ArchiveManagerDialog::applySortIndicator() {
+        auto* const header = mTable->horizontalHeader();
+        const int column = sortColumnForKey(mSortKey);
+        if (column < 0) {
+            header->setSortIndicatorShown(false);
+            return;
+        }
+        header->setSortIndicatorShown(true);
+        header->setSortIndicator(column, mSortAscending ? Qt::AscendingOrder : Qt::DescendingOrder);
     }
 
     void ArchiveManagerDialog::createArchive() {

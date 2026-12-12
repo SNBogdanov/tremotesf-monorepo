@@ -151,6 +151,8 @@ namespace tremotesf {
     SETTINGS_PROPERTY_DEF(QByteArray, minFreeSpaceTableHeaderState, "minFreeSpaceTableHeaderState", {})
     SETTINGS_PROPERTY_DEF(QByteArray, archiveViewDialogGeometry, "archiveViewDialogGeometry", {})
     SETTINGS_PROPERTY_DEF(QByteArray, archiveViewHeaderState, "archiveViewHeaderState", {})
+    SETTINGS_PROPERTY_DEF(QString, archiveManagerSortKey, "archiveManagerSortKey", {})
+    SETTINGS_PROPERTY_DEF(bool, archiveManagerSortAscending, "archiveManagerSortAscending", true)
     SETTINGS_PROPERTY_DEF(QByteArray, whisparrRenameDialogHeaderState, "whisparrRenameDialogHeaderState", {})
     SETTINGS_PROPERTY_DEF(QByteArray, whisparrRenameDialogMultiHeaderState, "whisparrRenameDialogMultiHeaderState", {})
 

@@ -36,12 +36,18 @@ namespace tremotesf {
         void restoreSelected();
         void viewSelected();
         void deleteSelected();
+        void sortByColumn(int column);
         void
         deleteEntries(const QList<QPair<QString, QString>>& entries, int index, int deleted, const QStringList& errors);
         void updateControls();
 
         [[nodiscard]] QString currentArchive() const;
         [[nodiscard]] QList<QPair<QString, QString>> selectedEntries() const;
+        [[nodiscard]] static QString sortKeyForColumn(int column);
+        [[nodiscard]] static int sortColumnForKey(const QString& key);
+        void loadSortSettings();
+        void saveSortSettings() const;
+        void applySortIndicator();
         void showError(const QString& message);
 
         Rpc* mRpc;
@@ -58,6 +64,8 @@ namespace tremotesf {
         QLabel* mPageLabel{};
 
         QString mPendingArchiveSelection{};
+        QString mSortKey{};
+        bool mSortAscending = true;
         int mOffset{};
         int mTotal{};
 
