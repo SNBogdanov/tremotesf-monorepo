@@ -85,7 +85,7 @@ fun DetailsTab(
 
         CompositionLocalProvider(LocalTextStyle provides MaterialTheme.typography.bodyMedium) {
             Text(stringResource(R.string.completed))
-            Text(fileSizeFormatter.formatFileSize(torrentDetails.completedSize))
+            Text(fileSizeFormatter.formatFileSize(torrentDetails.wantedValidSize ?: torrentDetails.completedSize))
 
             Text(stringResource(R.string.downloaded))
             Text(fileSizeFormatter.formatFileSize(torrentDetails.totalDownloaded))
@@ -243,7 +243,7 @@ private fun rememberTimeFormatter(): (Instant) -> String {
         val absolute = dateTimeFormatter.format(time.atZone(ZoneId.systemDefault()))
         val now = Instant.now()
         val relativeMillis = Duration.between(time, now).toMillis()
-        if (abs(relativeMillis) < DateUtils.WEEK_IN_MILLIS) {
+        if (abs(relativeMillis) >= DateUtils.MINUTE_IN_MILLIS && abs(relativeMillis) < DateUtils.WEEK_IN_MILLIS) {
             val relative = DateUtils.getRelativeTimeSpanString(
                 time.toEpochMilli(),
                 now.toEpochMilli(),

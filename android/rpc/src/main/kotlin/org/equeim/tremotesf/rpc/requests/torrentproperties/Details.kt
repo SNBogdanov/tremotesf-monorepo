@@ -32,7 +32,10 @@ import kotlin.time.Duration
  */
 suspend fun RpcClient.getTorrentDetails(hashString: String): TorrentDetails {
     val fields = TorrentDetails.serializer().descriptor.elementNames.toList().filter { field ->
-        field != "wantedSize" && field != "wantedCompletedSize" || serverCapabilities?.supportsWantedSizes == true
+        field != "wantedSize" && field != "wantedCompletedSize" && field != "wantedValidSize" ||
+            serverCapabilities?.supportsWantedSizes == true
+    }.map { field ->
+        if (field == "wantedValidSize") "wanted_valid_size" else field
     }
     return performRequest<SingleTorrentResponseArguments<TorrentDetails>, _>(
         RpcMethod.TorrentGet,
@@ -70,6 +73,8 @@ data class TorrentDetails(
     val wantedSize: FileSize? = null,
     @SerialName("wantedCompletedSize")
     val wantedCompletedSize: FileSize? = null,
+    @SerialName("wantedValidSize")
+    val wantedValidSize: FileSize? = null,
     @SerialName("haveValid")
     val completedSize: FileSize,
     @SerialName("uploadedEver")
