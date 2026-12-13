@@ -33,14 +33,18 @@ class RpcTorrentFilesTree(
     companion object {
         private fun Item.updatedFromIfNeeded(file: TorrentFiles.File, fileStats: TorrentFiles.FileStats): Item? {
             val newName = file.pathSegments.lastOrNull().orEmpty()
+            val newSize = file.size.bytes
             val newCompletedSize = fileStats.completedSize.bytes
             val newWantedState = Item.WantedState.fromBoolean(fileStats.wanted)
             val newPriority = fileStats.priority.toTreeItemPriority()
-            return if (newName != name || newCompletedSize != completedSize || newWantedState != wantedState || newPriority != priority) {
+            return if (newName != name || newSize != size || newCompletedSize != completedSize || newWantedState != wantedState || newPriority != priority) {
                 copy(
                     name = newName,
+                    size = newSize,
                     completedSize = newCompletedSize,
                     wantedState = newWantedState,
+                    wantedSize = if (newWantedState == Item.WantedState.Wanted) newSize else 0L,
+                    wantedCompletedSize = if (newWantedState == Item.WantedState.Wanted) newCompletedSize else 0L,
                     priority = newPriority
                 )
             } else {
@@ -139,6 +143,15 @@ class RpcTorrentFilesTree(
         }
     }
 
+    private fun Node.isUnder(directory: DirectoryNode): Boolean {
+        val nodeIndices = path.indices
+        val directoryIndices = directory.path.indices
+        if (nodeIndices.size <= directoryIndices.size) {
+            return false
+        }
+        return directoryIndices.indices.all { nodeIndices[it] == directoryIndices[it] }
+    }
+
     suspend fun updateTree(rpcFiles: TorrentFiles) = withContext(dispatcher) {
         val files = this@RpcTorrentFilesTree.files
         if (files.size != rpcFiles.files.size) {
@@ -159,9 +172,12 @@ class RpcTorrentFilesTree(
                     yield(fileNode)
                 }
             }
+        }.toList()
+        if (changedFiles.isEmpty()) {
+            return@withContext
         }
-        val recalculated = recalculateNodesAndTheirParents(changedFiles)
-        if (recalculated.contains(currentNode)) {
+        recalculateNodesAndTheirParents(changedFiles.asSequence())
+        if (changedFiles.any { it.isUnder(currentNode) }) {
             updateItemsWithSorting()
         }
     }
