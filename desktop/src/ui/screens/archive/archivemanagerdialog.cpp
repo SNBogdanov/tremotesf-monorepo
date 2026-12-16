@@ -302,6 +302,7 @@ namespace tremotesf {
         });
         QObject::connect(closeButton, &QPushButton::clicked, this, &ArchiveManagerDialog::accept);
         QObject::connect(mArchiveComboBox, &QComboBox::currentIndexChanged, this, [this] {
+            Settings::instance()->set_archiveManagerSelectedArchive(currentArchive());
             mOffset = 0;
             loadPage();
             updateControls();
@@ -315,6 +316,7 @@ namespace tremotesf {
         );
 
         loadSortSettings();
+        mPendingArchiveSelection = Settings::instance()->get_archiveManagerSelectedArchive();
         updateControls();
         loadArchives();
     }
@@ -350,6 +352,7 @@ namespace tremotesf {
                 index = 0;
             }
             mArchiveComboBox->setCurrentIndex(index);
+            Settings::instance()->set_archiveManagerSelectedArchive(currentArchive());
             mOffset = 0;
             loadPage();
         });
