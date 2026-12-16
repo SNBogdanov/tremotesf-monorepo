@@ -357,11 +357,13 @@ namespace tremotesf {
         contextMenu.addSeparator();
 
         QMenu* priorityMenu = contextMenu.addMenu(qApp->translate("tremotesf", "&Priority"));
-        QActionGroup priorityGroup(this);
-        priorityGroup.setExclusive(true);
+        // The group must outlive showFileActionsMenu(): the menu is executed after this function
+        // returns, so a stack-allocated group would destroy its actions before the menu is shown.
+        auto* const priorityGroup = new QActionGroup(priorityMenu);
+        priorityGroup->setExclusive(true);
 
         //: File loading priority
-        QAction* highPriorityAction = priorityGroup.addAction(qApp->translate("tremotesf", "&High"));
+        QAction* highPriorityAction = priorityGroup->addAction(qApp->translate("tremotesf", "&High"));
         highPriorityAction->setIcon(desktoputils::priorityIcon(desktoputils::Priority::High));
         highPriorityAction->setCheckable(true);
         QObject::connect(highPriorityAction, &QAction::triggered, this, [=, this](bool checked) {
@@ -371,7 +373,7 @@ namespace tremotesf {
         });
 
         //: File loading priority
-        QAction* normalPriorityAction = priorityGroup.addAction(qApp->translate("tremotesf", "&Normal"));
+        QAction* normalPriorityAction = priorityGroup->addAction(qApp->translate("tremotesf", "&Normal"));
         normalPriorityAction->setIcon(desktoputils::priorityIcon(desktoputils::Priority::Normal));
         normalPriorityAction->setCheckable(true);
         QObject::connect(normalPriorityAction, &QAction::triggered, this, [=, this](bool checked) {
@@ -381,7 +383,7 @@ namespace tremotesf {
         });
 
         //: File loading priority
-        QAction* lowPriorityAction = priorityGroup.addAction(qApp->translate("tremotesf", "&Low"));
+        QAction* lowPriorityAction = priorityGroup->addAction(qApp->translate("tremotesf", "&Low"));
         lowPriorityAction->setIcon(desktoputils::priorityIcon(desktoputils::Priority::Low));
         lowPriorityAction->setCheckable(true);
         QObject::connect(lowPriorityAction, &QAction::triggered, this, [=, this](bool checked) {
@@ -391,12 +393,11 @@ namespace tremotesf {
         });
 
         //: File loading priority
-        QAction* mixedPriorityAction = priorityGroup.addAction(qApp->translate("tremotesf", "Mixed"));
+        QAction* mixedPriorityAction = priorityGroup->addAction(qApp->translate("tremotesf", "Mixed"));
         mixedPriorityAction->setCheckable(true);
-        mixedPriorityAction->setChecked(true);
         mixedPriorityAction->setVisible(false);
 
-        priorityMenu->addActions(priorityGroup.actions());
+        priorityMenu->addActions(priorityGroup->actions());
 
         if (sourceIndexes.size() == 1) {
             auto entry = static_cast<const TorrentFilesModelEntry*>(sourceIndexes.first().internalPointer());
@@ -405,8 +406,18 @@ namespace tremotesf {
             } else if (entry->wantedState() == TorrentFilesModelEntry::WantedState::Unwanted) {
                 notDownloadAction->setEnabled(false);
             }
+        }
 
-            switch (entry->priority()) {
+        if (!sourceIndexes.isEmpty()) {
+            auto priority =
+                static_cast<const TorrentFilesModelEntry*>(sourceIndexes.first().internalPointer())->priority();
+            for (const QModelIndex& index : sourceIndexes) {
+                if (static_cast<const TorrentFilesModelEntry*>(index.internalPointer())->priority() != priority) {
+                    priority = TorrentFilesModelEntry::Priority::Mixed;
+                    break;
+                }
+            }
+            switch (priority) {
             case TorrentFilesModelEntry::Priority::Low:
                 lowPriorityAction->setChecked(true);
                 break;
@@ -418,6 +429,7 @@ namespace tremotesf {
                 break;
             case TorrentFilesModelEntry::Priority::Mixed:
                 mixedPriorityAction->setVisible(true);
+                mixedPriorityAction->setChecked(true);
             }
         }
 
