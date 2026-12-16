@@ -2217,8 +2217,8 @@ Filter option of torrents list&apos;s label filter. %1 is label, %L2 is number o
         <translation>Ссылка на тему:</translation>
     </message>
     <message>
-        <source>Automatic priority</source>
-        <translation>Автоматический приоритет</translation>
+        <source>Automatic priority for torrent files</source>
+        <translation>Автоматический приоритет файлов торрента</translation>
     </message>
     <message>
         <source>Automatically prioritize torrents</source>

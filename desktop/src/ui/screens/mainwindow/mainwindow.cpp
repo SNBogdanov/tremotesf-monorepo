@@ -24,6 +24,7 @@
 #include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFont>
+#include <QHBoxLayout>
 #include <QIcon>
 #include <QItemSelectionModel>
 #include <QKeySequence>
@@ -33,10 +34,14 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QPointer>
+#include <QProxyStyle>
 #include <QPushButton>
 #include <QSet>
 #include <QShortcut>
 #include <QSplitter>
+#include <QStyle>
+#include <QStyleOptionButton>
+#include <QStyleOptionMenuItem>
 #include <QSystemTrayIcon>
 #include <QToolBar>
 #include <QToolButton>
@@ -106,12 +111,97 @@ namespace tremotesf {
         public:
             using QCheckBox::QCheckBox;
 
+            [[nodiscard]] QStyleOptionButton styleOption() const {
+                QStyleOptionButton option;
+                initStyleOption(&option);
+                return option;
+            }
+
         protected:
             void nextCheckState() override {
                 // The partial state only reflects a mixed selection; a click always enables or
                 // disables automatic priority for all selected torrents.
                 setCheckState(checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked);
             }
+        };
+
+        // QMenu lays out a QWidgetAction's widget across the whole item rect, while a plain
+        // QCheckBox paints its indicator flush left. Indent the checkbox so that its label lines
+        // up with the text of the other menu items (QFusionStyle's menu item layout).
+        class AutoPriorityMenuItem final : public QWidget {
+        public:
+            explicit AutoPriorityMenuItem(AutoPriorityCheckBox* checkBox)
+                : mCheckBox(checkBox), mLayout(new QHBoxLayout(this)) {
+                mLayout->setContentsMargins(0, 0, 0, 0);
+                mLayout->setSpacing(0);
+                mLayout->addWidget(checkBox);
+            }
+
+        protected:
+            void showEvent(QShowEvent* event) override {
+                updateIndent();
+                QWidget::showEvent(event);
+            }
+
+            void resizeEvent(QResizeEvent* event) override {
+                updateIndent();
+                QWidget::resizeEvent(event);
+            }
+
+        private:
+            void updateIndent() {
+                const auto* const menu = qobject_cast<const QMenu*>(parentWidget());
+                if (!menu) {
+                    return;
+                }
+                const QStyle* const style = menu->style();
+                int menuTextX = 0;
+                const auto* const proxyStyle = qobject_cast<const QProxyStyle*>(style);
+                const QStyle* const baseStyle = proxyStyle ? proxyStyle->baseStyle() : style;
+                if (baseStyle && baseStyle->objectName() == "fusion"_L1) {
+                    QStyleOptionMenuItem opt;
+                    opt.initFrom(menu);
+                    opt.font = menu->font();
+                    opt.menuItemType = QStyleOptionMenuItem::Normal;
+                    const int iconSize = style->pixelMetric(QStyle::PM_SmallIconSize, &opt, menu);
+                    int maxIconWidth = 0;
+                    for (const QAction* const action : menu->actions()) {
+                        if (action->isSeparator()
+                            || !action->isVisible()
+                            || qobject_cast<const QWidgetAction*>(action)) {
+                            continue;
+                        }
+                        if (!action->icon().isNull()) {
+                            maxIconWidth = std::max(maxIconWidth, iconSize + 4);
+                        }
+                    }
+                    const qreal dpi = menu->fontMetrics().fontDpi();
+                    const auto dpiScaled = [dpi](qreal value) { return value * dpi / 96.0; };
+                    const int checkcol = std::max(
+                        std::max(static_cast<int>(static_cast<double>(height()) * 0.79), maxIconWidth),
+                        static_cast<int>(dpiScaled(21))
+                    );
+                    // QFusionStyle::drawControl(CE_MenuItem):
+                    // checkColHOffset = menuItemHMargin (3) + windowsItemFrame (2) - 1,
+                    // text x = checkColHOffset + checkcol + menuItemHMargin (3)
+                    menuTextX = checkcol + 7;
+                }
+                int indent = 0;
+                if (menuTextX > 0) {
+                    const QStyleOptionButton option = mCheckBox->styleOption();
+                    const int checkBoxTextX =
+                        style->subElementRect(QStyle::SE_CheckBoxContents, &option, mCheckBox).x();
+                    indent = std::max(0, menuTextX - checkBoxTextX);
+                }
+                if (indent != mIndent) {
+                    mIndent = indent;
+                    mLayout->setContentsMargins(mIndent, 0, 0, 0);
+                }
+            }
+
+            AutoPriorityCheckBox* const mCheckBox;
+            QHBoxLayout* const mLayout;
+            int mIndent = 0;
         };
 
         class SetLocationDialog final : public QDialog {
@@ -569,7 +659,7 @@ namespace tremotesf {
         QAction* mNormalPriorityAction{};
         QAction* mLowPriorityAction{};
         QWidgetAction* mAutoPriorityAction{};
-        QCheckBox* mAutoPriorityCheckBox{};
+        AutoPriorityCheckBox* mAutoPriorityCheckBox{};
 
         QAction* mSettingsAction{};
         QAction* mServerSettingsAction{};
@@ -1326,9 +1416,9 @@ namespace tremotesf {
             priorityGroup->addAction(mLowPriorityAction);
 
             mAutoPriorityCheckBox = new AutoPriorityCheckBox();
-            mAutoPriorityCheckBox->setText(qApp->translate("tremotesf", "Automatic priority"));
+            mAutoPriorityCheckBox->setText(qApp->translate("tremotesf", "Automatic priority for torrent files"));
             mAutoPriorityAction = new QWidgetAction(this);
-            mAutoPriorityAction->setDefaultWidget(mAutoPriorityCheckBox);
+            mAutoPriorityAction->setDefaultWidget(new AutoPriorityMenuItem(mAutoPriorityCheckBox));
             mAutoPriorityAction->setVisible(false);
             mTorrentMenu->addAction(mAutoPriorityAction);
             QObject::connect(mAutoPriorityAction, &QAction::changed, this, [this] {
