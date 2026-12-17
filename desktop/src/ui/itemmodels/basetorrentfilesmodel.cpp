@@ -89,8 +89,13 @@ namespace tremotesf {
             }
             break;
         case Qt::TextAlignmentRole:
-            if (column == Column::Size) {
+            switch (column) {
+            case Column::Size:
+            case Column::Progress:
+            case Column::Id:
                 return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
+            default:
+                break;
             }
             break;
         case SortRole:

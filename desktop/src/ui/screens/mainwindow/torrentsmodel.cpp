@@ -304,12 +304,26 @@ namespace tremotesf {
             switch (static_cast<Column>(index.column())) {
             case Column::SizeWhenDone:
             case Column::TotalSize:
-            case Column::WantedSize:
-            case Column::WantedCompletedSize:
+            case Column::Progress:
+            case Column::QueuePosition:
+            case Column::Seeders:
+            case Column::Leechers:
+            case Column::PeersSendingToUs:
+            case Column::PeersGettingFromUs:
+            case Column::DownloadSpeed:
+            case Column::UploadSpeed:
+            case Column::Eta:
+            case Column::Ratio:
+            case Column::DownloadSpeedLimit:
+            case Column::UploadSpeedLimit:
             case Column::TotalDownloaded:
             case Column::TotalUploaded:
             case Column::LeftUntilDone:
             case Column::CompletedSize:
+            case Column::Id:
+            case Column::WantedSize:
+            case Column::SecondsSeeding:
+            case Column::WantedCompletedSize:
                 return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
             default:
                 break;
