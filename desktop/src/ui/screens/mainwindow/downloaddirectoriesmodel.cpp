@@ -112,11 +112,16 @@ namespace tremotesf {
             // NOLINTNEXTLINE(cppcoreguidelines-rvalue-reference-param-not-moved)
             DownloadDirectoriesModel::DirectoryItem&& newItem
         ) override {
+            bool changed = false;
             if (item.torrents != newItem.torrents) {
                 item.torrents = newItem.torrents;
-                return true;
+                changed = true;
             }
-            return false;
+            if (item.freeSpace != newItem.freeSpace) {
+                item.freeSpace = newItem.freeSpace;
+                changed = true;
+            }
+            return changed;
         }
 
         DownloadDirectoriesModel::DirectoryItem
@@ -165,6 +170,9 @@ namespace tremotesf {
         }
 
         constexpr qint64 refreshIntervalMs = 60 * 1000;
+        // A request is cancelled without invoking its callback if the connection drops, so do not
+        // keep a directory blocked forever waiting for a response that will never arrive.
+        constexpr qint64 pendingTimeoutMs = 15 * 1000;
         const QString serverName = Servers::instance()->currentServerName();
         const auto now = QDateTime::currentDateTime();
         Rpc* const requestRpc = rpc();
@@ -174,7 +182,8 @@ namespace tremotesf {
                 continue;
             }
             const QString key = serverName + u'\n' + item.directory;
-            if (mPendingFreeSpaceRequests.contains(key)) {
+            const auto pending = mPendingFreeSpaceRequests.constFind(key);
+            if (pending != mPendingFreeSpaceRequests.cend() && pending->msecsTo(now) < pendingTimeoutMs) {
                 continue;
             }
             const auto cached = mFreeSpaceCache.constFind(key);
@@ -183,7 +192,7 @@ namespace tremotesf {
                 continue;
             }
 
-            mPendingFreeSpaceRequests.insert(key);
+            mPendingFreeSpaceRequests.insert(key, now);
             requestRpc->requestFreeSpaceForPath(
                 item.directory,
                 this,
@@ -192,12 +201,31 @@ namespace tremotesf {
                     if (rpc() != requestRpc) {
                         return;
                     }
-                    mFreeSpaceCache.insert(key, {.value = freeSpace, .requestedAt = QDateTime::currentDateTime()});
+                    const auto requestTime = QDateTime::currentDateTime();
+                    auto cacheEntry = mFreeSpaceCache.find(key);
+                    if (freeSpace) {
+                        if (cacheEntry != mFreeSpaceCache.end()) {
+                            cacheEntry->value = freeSpace;
+                            cacheEntry->requestedAt = requestTime;
+                        } else {
+                            mFreeSpaceCache.insert(key, {.value = freeSpace, .requestedAt = requestTime});
+                        }
+                    } else if (cacheEntry != mFreeSpaceCache.end()) {
+                        // Keep the last known value and retry after the regular refresh interval.
+                        cacheEntry->requestedAt = requestTime;
+                    } else {
+                        mFreeSpaceCache.insert(key, {.value = std::nullopt, .requestedAt = requestTime});
+                    }
+
                     const auto found = std::ranges::find(mDirectories, directory, &DirectoryItem::directory);
                     if (found == mDirectories.end()) {
                         return;
                     }
-                    found->freeSpace = freeSpace;
+                    const auto newValue = freeSpace ? freeSpace : found->freeSpace;
+                    if (found->freeSpace == newValue) {
+                        return;
+                    }
+                    found->freeSpace = newValue;
                     const auto modelIndex = index(static_cast<int>(found - mDirectories.begin()));
                     emit dataChanged(modelIndex, modelIndex, {Qt::DisplayRole});
                 }

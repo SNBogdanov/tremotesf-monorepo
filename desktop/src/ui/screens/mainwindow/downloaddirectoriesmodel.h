@@ -10,7 +10,6 @@
 
 #include <QDateTime>
 #include <QHash>
-#include <QSet>
 
 #include "basetorrentsfilterssettingsmodel.h"
 
@@ -49,7 +48,7 @@ namespace tremotesf {
 
         std::vector<DirectoryItem> mDirectories{};
         QHash<QString, FreeSpaceCacheEntry> mFreeSpaceCache{};
-        QSet<QString> mPendingFreeSpaceRequests{};
+        QHash<QString, QDateTime> mPendingFreeSpaceRequests{};
         bool mDisplayFullDownloadDirectoryPath{};
     };
 }
