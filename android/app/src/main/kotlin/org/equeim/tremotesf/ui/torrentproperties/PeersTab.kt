@@ -91,8 +91,9 @@ fun PeersTab(
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(
-                    items = sortedPeers.value,
-                    key = Peer::address
+                    items = sortedPeers.value
+                    // No item keys: keep the numeric scroll offset when the peer list updates instead
+                    // of following a peer whose position changes as peers appear and disappear.
                 ) { peer ->
                     Column {
                         ListItem(

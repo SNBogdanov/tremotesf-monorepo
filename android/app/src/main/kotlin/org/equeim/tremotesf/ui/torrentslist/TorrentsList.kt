@@ -167,7 +167,11 @@ fun TorrentsList(
         ) {
             items(
                 items = torrents,
-                key = Torrent::id,
+                // Do not pass item keys: with keys, LazyColumn keeps the previously visible torrent
+                // pinned to the top when the list is re-sorted (e.g. by dynamic download speed), which
+                // scrolls the viewport away from the actually first item. Without keys the scroll
+                // position is anchored to the numeric index/offset, so the top always shows the
+                // torrent that is first in the current sorted order.
                 contentType = { if (compactView) ContentType.Compact else ContentType.Card }
             ) { torrent ->
                 if (compactView) {
