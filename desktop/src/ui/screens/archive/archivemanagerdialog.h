@@ -10,7 +10,6 @@
 #include <QPair>
 #include <QString>
 
-class QCheckBox;
 class QComboBox;
 class QLabel;
 class QPushButton;
@@ -52,7 +51,6 @@ namespace tremotesf {
 
         Rpc* mRpc;
         QComboBox* mArchiveComboBox{};
-        QCheckBox* mVerifyCheckBox{};
         QTableWidget* mTable{};
         QPushButton* mDeleteArchiveButton{};
         QPushButton* mRestoreButton{};

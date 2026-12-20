@@ -14,6 +14,8 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "settings.h"
+
 using namespace Qt::StringLiterals;
 
 namespace tremotesf {
@@ -54,6 +56,14 @@ namespace tremotesf {
         mRemoveCheckBox->setChecked(true);
         layout->addWidget(mRemoveCheckBox);
 
+        mVerifyCheckBox = new QCheckBox(
+            //: Restore torrents dialog checkbox
+            qApp->translate("tremotesf", "Verify local data after restore"),
+            this
+        );
+        mVerifyCheckBox->setChecked(Settings::instance()->get_archiveRestoreVerifyLocalData());
+        layout->addWidget(mVerifyCheckBox);
+
         auto* const buttonBox = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
         buttonBox
             ->button(QDialogButtonBox::Ok)
@@ -61,7 +71,10 @@ namespace tremotesf {
             ->setText(qApp->translate("tremotesf", "Restore"));
         layout->addWidget(buttonBox);
 
-        QObject::connect(buttonBox, &QDialogButtonBox::accepted, this, &ArchiveRestoreDialog::accept);
+        QObject::connect(buttonBox, &QDialogButtonBox::accepted, this, [this] {
+            Settings::instance()->set_archiveRestoreVerifyLocalData(mVerifyCheckBox->isChecked());
+            accept();
+        });
         QObject::connect(buttonBox, &QDialogButtonBox::rejected, this, &ArchiveRestoreDialog::reject);
         QObject::connect(mChangePathCheckBox, &QCheckBox::toggled, this, [this](bool checked) {
             mPathEdit->setEnabled(checked);
@@ -85,4 +98,6 @@ namespace tremotesf {
     QString ArchiveRestoreDialog::downloadDirectory() const { return mPathEdit->text().trimmed(); }
 
     bool ArchiveRestoreDialog::removeFromArchive() const { return mRemoveCheckBox->isChecked(); }
+
+    bool ArchiveRestoreDialog::verifyLocalData() const { return mVerifyCheckBox->isChecked(); }
 }

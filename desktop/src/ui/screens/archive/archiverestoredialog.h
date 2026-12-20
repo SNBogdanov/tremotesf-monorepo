@@ -24,12 +24,14 @@ namespace tremotesf {
         [[nodiscard]] bool changeDownloadDirectory() const;
         [[nodiscard]] QString downloadDirectory() const;
         [[nodiscard]] bool removeFromArchive() const;
+        [[nodiscard]] bool verifyLocalData() const;
 
     private:
         QCheckBox* mChangePathCheckBox{};
         QLineEdit* mPathEdit{};
         QPushButton* mBrowseButton{};
         QCheckBox* mRemoveCheckBox{};
+        QCheckBox* mVerifyCheckBox{};
     };
 }
 

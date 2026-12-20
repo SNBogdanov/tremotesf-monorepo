@@ -11,7 +11,6 @@
 #include <string_view>
 
 #include <QByteArray>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
 #include <QDateTime>
@@ -193,13 +192,6 @@ namespace tremotesf {
             this
         );
         topLayout->addWidget(mDeleteArchiveButton);
-
-        mVerifyCheckBox = new QCheckBox(
-            //: Checkbox
-            qApp->translate("tremotesf", "Verify local data after restore"),
-            this
-        );
-        topLayout->addWidget(mVerifyCheckBox);
         layout->addLayout(topLayout);
 
         mCountLabel = new QLabel(this);
@@ -658,7 +650,7 @@ namespace tremotesf {
             {u"action"_s, "restore"_L1},
             {u"items"_s, items},
             {u"remove"_s, dialog.removeFromArchive()},
-            {u"verify"_s, mVerifyCheckBox->isChecked()},
+            {u"verify"_s, dialog.verifyLocalData()},
         };
         if (!downloadDirectory.isEmpty()) {
             arguments.insert(u"download_dir"_s, downloadDirectory);

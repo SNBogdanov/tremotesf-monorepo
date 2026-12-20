@@ -154,6 +154,7 @@ namespace tremotesf {
     SETTINGS_PROPERTY_DEF(QString, archiveManagerSortKey, "archiveManagerSortKey", {})
     SETTINGS_PROPERTY_DEF(bool, archiveManagerSortAscending, "archiveManagerSortAscending", true)
     SETTINGS_PROPERTY_DEF(QString, archiveManagerSelectedArchive, "archiveManagerSelectedArchive", {})
+    SETTINGS_PROPERTY_DEF(bool, archiveRestoreVerifyLocalData, "archiveRestoreVerifyLocalData", false)
     SETTINGS_PROPERTY_DEF(QByteArray, whisparrRenameDialogHeaderState, "whisparrRenameDialogHeaderState", {})
     SETTINGS_PROPERTY_DEF(QByteArray, whisparrRenameDialogMultiHeaderState, "whisparrRenameDialogMultiHeaderState", {})
 
