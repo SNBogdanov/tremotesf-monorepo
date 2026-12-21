@@ -15,7 +15,7 @@ if (APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "${TREMOTESF_MACOS_DEPLOYMENT_TARGET}")
 endif ()
 
-project(tremotesf VERSION 3.0.7 LANGUAGES ${languages})
+project(tremotesf VERSION 3.0.8 LANGUAGES ${languages})
 
 option(TREMOTESF_ASAN "Build with AddressSanitizer" OFF)
 option(TREMOTESF_DEV_BUILD "Mark the build as a development build: it offers returning to the published release" OFF)
