@@ -137,7 +137,8 @@ namespace tremotesf {
         const bool stopped = (data.status == TorrentData::Status::Paused);
         const bool finished = (data.status == TorrentData::Status::Seeding
                                || (stopped && data.leftUntilDone == 0 && data.sizeWhenDone != 0));
-        // Server does not report tracker/local errors for torrents that are not running
+        // Tracker errors are not reported by the server for stopped torrents, but local errors
+        // such as missing downloaded files are present even when a torrent is stopped.
         const bool errorsOnlyForRunningTorrents = (
             data.status == TorrentData::Status::QueuedForDownloading
             || data.status == TorrentData::Status::Downloading
@@ -168,8 +169,7 @@ namespace tremotesf {
         case Stopped:
             return stopped;
         case Errored:
-            return hasShownTrackerError
-                   || (data.error == TorrentData::Error::LocalError && errorsOnlyForRunningTorrents);
+            return hasShownTrackerError || data.error == TorrentData::Error::LocalError;
         case Waiting:
             switch (data.status) {
             case TorrentData::Status::QueuedForChecking:

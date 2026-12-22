@@ -79,14 +79,10 @@ namespace tremotesf {
                 using enum desktoputils::StatusIcon;
 
                 const auto& data = torrent->data();
-                const bool statusSupportsError =
-                    (data.status == TorrentData::Status::QueuedForDownloading
-                     || data.status == TorrentData::Status::Downloading
-                     || data.status == TorrentData::Status::QueuedForSeeding
-                     || data.status == TorrentData::Status::Seeding);
-                if (data.hasError() && statusSupportsError) {
+                if (data.hasError()) {
                     switch (data.error) {
                     case TorrentData::Error::LocalError:
+                        // Local errors (e.g. missing files) are reported for stopped torrents too.
                         return statusIcon(CriticalError);
                     case TorrentData::Error::TrackerWarning:
                     case TorrentData::Error::TrackerError:
