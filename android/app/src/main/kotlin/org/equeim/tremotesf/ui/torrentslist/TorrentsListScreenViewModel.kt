@@ -576,7 +576,8 @@ class TorrentsListScreenViewModel(application: Application, savedStateHandle: Sa
             val stopped = torrent.status == TorrentStatus.Paused
             val finished = torrent.status == TorrentStatus.Seeding ||
                     (stopped && torrent.leftUntilDone.bytes == 0L && torrent.sizeWhenDone.bytes != 0L)
-            // Server does not report tracker/local errors for torrents that are not running
+            // Tracker errors are not reported by the server for stopped torrents, but local errors
+            // such as missing downloaded files are present even when a torrent is stopped.
             val errorsOnlyForRunningTorrents = torrent.status in ERRORS_ONLY_FOR_RUNNING_TORRENTS_STATUSES
             val hasTrackerError = torrent.error == Torrent.Error.TrackerWarning ||
                     torrent.error == Torrent.Error.TrackerError
@@ -594,7 +595,7 @@ class TorrentsListScreenViewModel(application: Application, savedStateHandle: Sa
                 StatusFilterMode.Inactive -> !active && !stopped
                 StatusFilterMode.Stopped -> stopped
                 StatusFilterMode.Errored ->
-                    hasShownTrackerError || (torrent.error == Torrent.Error.LocalError && errorsOnlyForRunningTorrents)
+                    hasShownTrackerError || torrent.error == Torrent.Error.LocalError
                 StatusFilterMode.Waiting -> torrent.status in WAITING_STATUSES
             }
         }
