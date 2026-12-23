@@ -3211,5 +3211,9 @@ Download and install it now?</source>
         <source>Restart Tremotesf to apply the language change</source>
         <translation>Перезапустите Tremotesf, чтобы применить смену языка</translation>
     </message>
+    <message>
+        <source>Multiple candidates, choose one</source>
+        <translation>Несколько кандидатов, выберите один</translation>
+    </message>
 </context>
 </TS>

@@ -8,6 +8,7 @@
 #include <QDialog>
 #include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 class QLabel;
@@ -43,8 +44,12 @@ namespace tremotesf {
             QString fullPath{};
             QString newPath{};
             QString error{};
+            QString parseError{};
+            QStringList candidateNames{};
+            int selectedCandidate{-1};
             bool parsed{};
             bool changed{};
+            bool duplicateConflict{};
             bool renamed{};
             bool useTorrentName{};
             QString renameError{};
@@ -62,6 +67,11 @@ namespace tremotesf {
         void finishRenaming();
         void updateTableRow(int row);
         void updateStatus();
+        void createCandidateCombo(int row);
+        void applyCandidateSelection(int row, int index);
+        void updateCandidateCombo(int row);
+        void updateDuplicateConflicts();
+        void updateParsingSummary();
         [[nodiscard]] QUrl parseUrl(const Entry& entry) const;
         [[nodiscard]] QString parseTitle(const Entry& entry) const;
 

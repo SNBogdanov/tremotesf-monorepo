@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileInfo>
 #include <QFont>
@@ -272,8 +273,13 @@ namespace tremotesf {
             const bool singleMediaFile = hasSingleMediaFile(torrent);
             bool tryTorrentNameFallback = false;
             const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            const auto clearCandidates = [&entry] {
+                entry.candidateNames.clear();
+                entry.parseError.clear();
+            };
             if (httpStatus == 401) {
                 entry.error = qApp->translate("tremotesf", "Invalid Whisparr API key");
+                clearCandidates();
             } else if (reply->error() != QNetworkReply::NoError) {
                 if (reply->error() == QNetworkReply::OperationCanceledError) {
                     entry.error = qApp->translate("tremotesf", "Connection to Whisparr timed out");
@@ -284,17 +290,40 @@ namespace tremotesf {
                 } else {
                     entry.error = reply->errorString();
                 }
+                clearCandidates();
             } else if (httpStatus == 204) {
-                entry.error = qApp->translate("tremotesf", "File was not recognized");
+                entry.error = entry.candidateNames.size() > 1 ? entry.parseError
+                                                              : qApp->translate("tremotesf", "File was not recognized");
                 tryTorrentNameFallback = true;
             } else if (httpStatus != 200) {
                 entry.error = qApp->translate("tremotesf", "Whisparr returned HTTP status %1").arg(httpStatus);
+                clearCandidates();
             } else {
                 const auto document = QJsonDocument::fromJson(reply->readAll());
                 const auto object = document.object();
                 const auto episodes = object.value("episodes"_L1).toArray();
                 const auto candidates = object.value("candidates"_L1).toArray();
                 const auto oldName = QFileInfo(entry.oldPath).fileName();
+                const auto collectCandidateNames = [&oldName](const QJsonArray& candidateArray) {
+                    QStringList names{};
+                    for (const auto& candidateValue : candidateArray) {
+                        const auto fileName = candidateValue.toObject().value("fileName"_L1).toString();
+                        if (fileName.isEmpty()) {
+                            continue;
+                        }
+                        const auto finalName = whisparr::ensureFileExtension(fileName, oldName);
+                        if (finalName.isEmpty()) {
+                            continue;
+                        }
+                        const auto alreadyPresent = std::ranges::any_of(names, [&](const QString& existing) {
+                            return existing.compare(finalName, Qt::CaseInsensitive) == 0;
+                        });
+                        if (!alreadyPresent) {
+                            names.append(finalName);
+                        }
+                    }
+                    return names;
+                };
 
                 // episodes[0] is the episode Whisparr matched for this file. The candidates list is
                 // not ordered by relevance (it contains every episode of that release), so its first
@@ -315,6 +344,23 @@ namespace tremotesf {
                     }
                 }
                 if (newFileName.isEmpty()) {
+                    // Whisparr did not pick an episode, but may offer several candidate names.
+                    // Keep them so that the user can choose one manually or go back to the error.
+                    const auto responseCandidates = collectCandidateNames(candidates);
+                    if (responseCandidates.size() > 1) {
+                        for (const auto& name : responseCandidates) {
+                            const auto alreadyPresent =
+                                std::ranges::any_of(entry.candidateNames, [&](const QString& existing) {
+                                    return existing.compare(name, Qt::CaseInsensitive) == 0;
+                                });
+                            if (!alreadyPresent) {
+                                entry.candidateNames.append(name);
+                            }
+                        }
+                        if (entry.parseError.isEmpty()) {
+                            entry.parseError = qApp->translate("tremotesf", "Multiple candidates, choose one");
+                        }
+                    }
                     // Do not fall back to the first candidate when no episode matched: the
                     // candidates list is not ordered by relevance and its first item may belong to
                     // a different scene (for example, a nearby date).
@@ -333,8 +379,21 @@ namespace tremotesf {
                     entry.newPath = replaceFileName(entry.oldPath, newName);
                     entry.parsed = true;
                     entry.changed = entry.newPath != entry.oldPath;
+                    entry.error.clear();
+                    entry.parseError.clear();
+                    entry.candidateNames.clear();
+                    entry.selectedCandidate = -1;
+                    entry.duplicateConflict = false;
                 } else {
-                    entry.error = qApp->translate("tremotesf", "File was not recognized");
+                    entry.parsed = false;
+                    entry.changed = false;
+                    entry.duplicateConflict = false;
+                    entry.newPath = entry.oldPath;
+                    if (entry.candidateNames.size() > 1) {
+                        entry.error = entry.parseError;
+                    } else {
+                        entry.error = qApp->translate("tremotesf", "File was not recognized");
+                    }
                 }
             }
 
@@ -358,9 +417,24 @@ namespace tremotesf {
     }
 
     void WhisparrRenameDialog::finishParsing() {
+        updateDuplicateConflicts();
+
+        for (int i = 0; i < mEntries.size(); ++i) {
+            if (mEntries[i].candidateNames.size() > 1) {
+                createCandidateCombo(i);
+            }
+            updateTableRow(i);
+            updateCandidateCombo(i);
+        }
+
+        mProgress->hide();
+        updateParsingSummary();
+    }
+
+    void WhisparrRenameDialog::updateDuplicateConflicts() {
         // When two files resolve to the same name, Whisparr recognized them as the same scene and
         // one of them is necessarily wrong. Renaming would then produce a collision (or a made-up
-        // "name (2).mkv"), so such files keep their original names.
+        // "name (2).mkv"), so mark such rows as conflicting instead of changing their targets.
         QHash<QString, int> targetCounts{};
         for (const auto& entry : mEntries) {
             const auto target =
@@ -368,25 +442,87 @@ namespace tremotesf {
             ++targetCounts[target];
         }
         for (auto& entry : mEntries) {
-            if (!entry.changed) {
-                continue;
+            entry.duplicateConflict =
+                entry.parsed && entry.changed && targetCounts.value(entry.targetFullPath().toLower()) > 1;
+        }
+    }
+
+    void WhisparrRenameDialog::createCandidateCombo(int row) {
+        if (row < 0 || row >= mEntries.size()) {
+            return;
+        }
+        if (qobject_cast<QComboBox*>(mTable->cellWidget(row, mNewNameColumn))) {
+            return;
+        }
+        const auto& entry = mEntries[row];
+        auto* const combo = new QComboBox(mTable);
+        combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+        combo->setMinimumContentsLength(20);
+        combo->addItem(entry.parseError);
+        for (const auto& name : entry.candidateNames) {
+            combo->addItem(name);
+        }
+        combo->setCurrentIndex(entry.selectedCandidate + 1);
+        mTable->setCellWidget(row, mNewNameColumn, combo);
+        QObject::connect(combo, &QComboBox::currentIndexChanged, this, [this, row](int index) {
+            applyCandidateSelection(row, index);
+        });
+        updateCandidateCombo(row);
+    }
+
+    void WhisparrRenameDialog::applyCandidateSelection(int row, int index) {
+        if (row < 0 || row >= mEntries.size()) {
+            return;
+        }
+        auto& entry = mEntries[row];
+        if (index <= 0) {
+            entry.selectedCandidate = -1;
+            entry.parsed = false;
+            entry.changed = false;
+            entry.duplicateConflict = false;
+            entry.error = entry.parseError;
+            entry.newPath = entry.oldPath;
+        } else {
+            const auto candidateIndex = index - 1;
+            if (candidateIndex >= entry.candidateNames.size()) {
+                return;
             }
-            if (targetCounts.value(entry.targetFullPath().toLower()) > 1) {
-                entry.changed = false;
-                entry.newPath = entry.oldPath;
-                entry.error = qApp->translate("tremotesf", "Another file would get the same name, not renamed");
-            }
+            entry.selectedCandidate = candidateIndex;
+            entry.newPath = replaceFileName(entry.oldPath, entry.candidateNames.at(candidateIndex));
+            entry.parsed = true;
+            entry.changed = entry.newPath != entry.oldPath;
+            entry.error.clear();
         }
 
+        updateDuplicateConflicts();
         for (int i = 0; i < mEntries.size(); ++i) {
             updateTableRow(i);
+            updateCandidateCombo(i);
         }
+        updateParsingSummary();
+    }
 
+    void WhisparrRenameDialog::updateCandidateCombo(int row) {
+        auto* const combo = qobject_cast<QComboBox*>(mTable->cellWidget(row, mNewNameColumn));
+        if (!combo) {
+            return;
+        }
+        const auto& entry = mEntries[row];
+        if (entry.duplicateConflict) {
+            combo->setStyleSheet(QStringLiteral("QComboBox { color: #c62828; }"));
+            combo->setToolTip(qApp->translate("tremotesf", "Another file would get the same name, not renamed"));
+        } else {
+            combo->setStyleSheet({});
+            combo->setToolTip(combo->currentIndex() == 0 ? entry.parseError : entry.newPath);
+        }
+    }
+
+    void WhisparrRenameDialog::updateParsingSummary() {
         const auto parsedCount =
             static_cast<int>(std::ranges::count_if(mEntries, [](const Entry& entry) { return entry.parsed; }));
-        const auto changedCount =
-            static_cast<int>(std::ranges::count_if(mEntries, [](const Entry& entry) { return entry.changed; }));
-        mProgress->hide();
+        const auto changedCount = static_cast<int>(std::ranges::count_if(mEntries, [](const Entry& entry) {
+            return entry.changed && !entry.duplicateConflict;
+        }));
         if (parsedCount == 0) {
             mStatusLabel->setText(qApp->translate("tremotesf", "Whisparr could not recognize any files"));
         } else {
@@ -422,6 +558,10 @@ namespace tremotesf {
             nameItem->setText(QFileInfo(entry.newPath).fileName());
             font.setBold(true);
             nameItem->setForeground(successColor);
+        } else if (entry.duplicateConflict) {
+            nameItem->setText(qApp->translate("tremotesf", "Another file would get the same name, not renamed"));
+            font.setItalic(true);
+            nameItem->setData(Qt::ForegroundRole, QVariant{});
         } else if (!entry.error.isEmpty()) {
             nameItem->setText(entry.error);
             font.setItalic(true);
@@ -440,6 +580,8 @@ namespace tremotesf {
         nameItem->setFont(font);
         if (!entry.renameError.isEmpty()) {
             nameItem->setToolTip(entry.renameError);
+        } else if (entry.duplicateConflict) {
+            nameItem->setToolTip(qApp->translate("tremotesf", "Another file would get the same name, not renamed"));
         } else {
             nameItem->setToolTip(entry.error.isEmpty() ? entry.newPath : entry.error);
         }
@@ -500,13 +642,22 @@ namespace tremotesf {
         mRenames.clear();
         for (qsizetype i = 0; i < mEntries.size(); ++i) {
             const auto& entry = mEntries[i];
-            if (entry.changed && entry.torrent) {
+            if (entry.changed && !entry.duplicateConflict && entry.torrent) {
                 mRenames.push_back(i);
             }
         }
         if (mRenames.isEmpty()) {
             QDialog::accept();
             return;
+        }
+
+        // Replace candidate selectors with plain cells before renaming, so that per-row results
+        // (success or rename error) are visible.
+        for (int i = 0; i < mEntries.size(); ++i) {
+            if (mTable->cellWidget(i, mNewNameColumn)) {
+                mTable->setCellWidget(i, mNewNameColumn, nullptr);
+                updateTableRow(i);
+            }
         }
 
         mRenaming = true;
