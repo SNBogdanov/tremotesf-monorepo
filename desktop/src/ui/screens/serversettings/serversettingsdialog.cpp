@@ -344,6 +344,7 @@ namespace tremotesf {
                 mQueuePageWidget->setEnabled(true);
                 mSpeedPageWidget->setEnabled(true);
                 mNetworkPageWidget->setEnabled(true);
+                mScriptsPageWidget->setEnabled(true);
                 loadSettings();
                 updateScriptParametersPage();
             } else {
@@ -354,6 +355,7 @@ namespace tremotesf {
                 mQueuePageWidget->setEnabled(false);
                 mSpeedPageWidget->setEnabled(false);
                 mNetworkPageWidget->setEnabled(false);
+                mScriptsPageWidget->setEnabled(false);
             }
         };
         QObject::connect(mRpc, &Rpc::connectedChanged, this, onConnectedChanged);
@@ -512,6 +514,12 @@ namespace tremotesf {
         settings->setMoveCompletedTorrentsEnabled(mMoveCompletedTorrentsCheckBox->isChecked());
         settings->setMovePartialFilesEnabled(mMovePartialFilesCheckBox->isChecked());
         settings->setForceFinishPartialFilesEnabled(mForceFinishPartialFilesCheckBox->isChecked());
+        settings->setScriptTorrentAddedEnabled(mScriptTorrentAddedEnabledCheckBox->isChecked());
+        settings->setScriptTorrentAddedFilename(mScriptTorrentAddedFilenameEdit->text().trimmed());
+        settings->setScriptTorrentDoneEnabled(mScriptTorrentDoneEnabledCheckBox->isChecked());
+        settings->setScriptTorrentDoneFilename(mScriptTorrentDoneFilenameEdit->text().trimmed());
+        settings->setScriptTorrentDoneSeedingEnabled(mScriptTorrentDoneSeedingEnabledCheckBox->isChecked());
+        settings->setScriptTorrentDoneSeedingFilename(mScriptTorrentDoneSeedingFilenameEdit->text().trimmed());
         settings->setScriptTorrentDoneRemoveTorrentEnabled(mScriptTorrentDoneRemoveTorrentCheckBox->isChecked());
         settings->setScriptTorrentDoneRemoveTempFilesEnabled(mScriptTorrentDoneRemoveTempFilesCheckBox->isChecked());
         settings->setScriptTorrentDoneRemoveAllFilesEnabled(mScriptTorrentDoneRemoveAllFilesCheckBox->isChecked());
@@ -1194,6 +1202,61 @@ namespace tremotesf {
         networkPageResizer->addWidgetsFromLayout(connectionGroupBoxLayout);
         networkPageResizer->addWidgetsFromLayout(peerLimitsGroupBoxLayout);
 
+        // Scripts page
+        mScriptsPageWidget = new QWidget(this);
+        KPageWidgetItem* scriptsPageItem = mPageWidget->addPage(
+            mScriptsPageWidget,
+            //: "Scripts" server settings page
+            qApp->translate("tremotesf", "Scripts")
+        );
+        scriptsPageItem->setIcon(QIcon::fromTheme("system-run"_L1));
+        auto* const scriptsPageLayout = new QVBoxLayout(mScriptsPageWidget);
+        auto* const scriptsHintLabel = new QLabel(
+            //: Scripts server settings page hint
+            qApp->translate(
+                "tremotesf",
+                "Scripts are run on the server host. Arguments may use %TR_TORRENT_*% variables."
+            ),
+            mScriptsPageWidget
+        );
+        scriptsHintLabel->setWordWrap(true);
+        scriptsPageLayout->addWidget(scriptsHintLabel);
+        const auto addScriptSection = [this, scriptsPageLayout](
+                                          const QString& title, QCheckBox*& enabledCheckBox, QLineEdit*& filenameEdit
+                                      ) {
+            auto* const groupBox = new QGroupBox(title, mScriptsPageWidget);
+            auto* const groupLayout = new QVBoxLayout(groupBox);
+            enabledCheckBox = new QCheckBox(qApp->translate("tremotesf", "Run script"), groupBox);
+            filenameEdit = new QLineEdit(groupBox);
+            filenameEdit->setToolTip(
+                qApp->translate("tremotesf", "Path to script, optionally followed by arguments.")
+            );
+            filenameEdit->setEnabled(false);
+            QObject::connect(enabledCheckBox, &QCheckBox::toggled, filenameEdit, &QWidget::setEnabled);
+            groupLayout->addWidget(enabledCheckBox);
+            groupLayout->addWidget(filenameEdit);
+            scriptsPageLayout->addWidget(groupBox);
+        };
+        addScriptSection(
+            //: Scripts server settings page section
+            qApp->translate("tremotesf", "On torrent added"),
+            mScriptTorrentAddedEnabledCheckBox,
+            mScriptTorrentAddedFilenameEdit
+        );
+        addScriptSection(
+            //: Scripts server settings page section
+            qApp->translate("tremotesf", "On download complete"),
+            mScriptTorrentDoneEnabledCheckBox,
+            mScriptTorrentDoneFilenameEdit
+        );
+        addScriptSection(
+            //: Scripts server settings page section
+            qApp->translate("tremotesf", "On seeding complete"),
+            mScriptTorrentDoneSeedingEnabledCheckBox,
+            mScriptTorrentDoneSeedingFilenameEdit
+        );
+        scriptsPageLayout->addStretch();
+
         // Mounted directories page
         mMountedDirectoriesPageWidget = new QWidget(this);
         KPageWidgetItem* mountedDirectoriesPageItem = mPageWidget->addPage(
@@ -1521,6 +1584,15 @@ namespace tremotesf {
         mMoveCompletedTorrentsCheckBox->setChecked(settings->data().moveCompletedTorrentsEnabled);
         mMovePartialFilesCheckBox->setChecked(settings->data().movePartialFilesEnabled);
         mForceFinishPartialFilesCheckBox->setChecked(settings->data().forceFinishPartialFilesEnabled);
+        mScriptTorrentAddedEnabledCheckBox->setChecked(settings->data().scriptTorrentAddedEnabled);
+        mScriptTorrentAddedFilenameEdit->setText(settings->data().scriptTorrentAddedFilename);
+        mScriptTorrentAddedFilenameEdit->setEnabled(settings->data().scriptTorrentAddedEnabled);
+        mScriptTorrentDoneEnabledCheckBox->setChecked(settings->data().scriptTorrentDoneEnabled);
+        mScriptTorrentDoneFilenameEdit->setText(settings->data().scriptTorrentDoneFilename);
+        mScriptTorrentDoneFilenameEdit->setEnabled(settings->data().scriptTorrentDoneEnabled);
+        mScriptTorrentDoneSeedingEnabledCheckBox->setChecked(settings->data().scriptTorrentDoneSeedingEnabled);
+        mScriptTorrentDoneSeedingFilenameEdit->setText(settings->data().scriptTorrentDoneSeedingFilename);
+        mScriptTorrentDoneSeedingFilenameEdit->setEnabled(settings->data().scriptTorrentDoneSeedingEnabled);
         mScriptTorrentDoneRemoveTorrentCheckBox->setChecked(settings->data().scriptTorrentDoneRemoveTorrentEnabled);
         mScriptTorrentDoneRemoveTempFilesCheckBox->setChecked(settings->data().scriptTorrentDoneRemoveTempFilesEnabled);
         mScriptTorrentDoneRemoveAllFilesCheckBox->setChecked(settings->data().scriptTorrentDoneRemoveAllFilesEnabled);

@@ -91,6 +91,12 @@ namespace tremotesf {
         bool moveCompletedTorrentsEnabled = false;
         bool movePartialFilesEnabled = false;
         bool forceFinishPartialFilesEnabled = false;
+        bool scriptTorrentAddedEnabled = false;
+        QString scriptTorrentAddedFilename;
+        bool scriptTorrentDoneEnabled = false;
+        QString scriptTorrentDoneFilename;
+        bool scriptTorrentDoneSeedingEnabled = false;
+        QString scriptTorrentDoneSeedingFilename;
         bool scriptTorrentDoneRemoveTorrentEnabled = false;
         bool scriptTorrentDoneRemoveTempFilesEnabled = false;
         bool scriptTorrentDoneRemoveAllFilesEnabled = false;
@@ -156,6 +162,12 @@ namespace tremotesf {
         void setMoveCompletedTorrentsEnabled(bool enabled);
         void setMovePartialFilesEnabled(bool enabled);
         void setForceFinishPartialFilesEnabled(bool enabled);
+        void setScriptTorrentAddedEnabled(bool enabled);
+        void setScriptTorrentAddedFilename(const QString& filename);
+        void setScriptTorrentDoneEnabled(bool enabled);
+        void setScriptTorrentDoneFilename(const QString& filename);
+        void setScriptTorrentDoneSeedingEnabled(bool enabled);
+        void setScriptTorrentDoneSeedingFilename(const QString& filename);
         void setScriptTorrentDoneRemoveTorrentEnabled(bool enabled);
         void setScriptTorrentDoneRemoveTempFilesEnabled(bool enabled);
         void setScriptTorrentDoneRemoveAllFilesEnabled(bool enabled);

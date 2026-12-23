@@ -104,6 +104,13 @@ namespace tremotesf {
         QCheckBox* mMovePartialFilesCheckBox = nullptr;
         QCheckBox* mForceFinishPartialFilesCheckBox = nullptr;
 
+        QWidget* mScriptsPageWidget = nullptr;
+        QCheckBox* mScriptTorrentAddedEnabledCheckBox = nullptr;
+        QLineEdit* mScriptTorrentAddedFilenameEdit = nullptr;
+        QCheckBox* mScriptTorrentDoneEnabledCheckBox = nullptr;
+        QLineEdit* mScriptTorrentDoneFilenameEdit = nullptr;
+        QCheckBox* mScriptTorrentDoneSeedingEnabledCheckBox = nullptr;
+        QLineEdit* mScriptTorrentDoneSeedingFilenameEdit = nullptr;
         QCheckBox* mScriptTorrentDoneRemoveTorrentCheckBox = nullptr;
         QCheckBox* mScriptTorrentDoneRemoveTempFilesCheckBox = nullptr;
         QCheckBox* mScriptTorrentDoneRemoveAllFilesCheckBox = nullptr;

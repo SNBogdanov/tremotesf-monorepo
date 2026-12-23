@@ -3215,5 +3215,29 @@ Download and install it now?</source>
         <source>Multiple candidates, choose one</source>
         <translation>Несколько кандидатов, выберите один</translation>
     </message>
+    <message>
+        <source>Scripts are run on the server host. Arguments may use %TR_TORRENT_*% variables.</source>
+        <translation>Скрипты запускаются на сервере. В аргументах можно использовать переменные %TR_TORRENT_*%.</translation>
+    </message>
+    <message>
+        <source>Run script</source>
+        <translation>Запускать скрипт</translation>
+    </message>
+    <message>
+        <source>Path to script, optionally followed by arguments.</source>
+        <translation>Путь к скрипту и аргументы (если нужны).</translation>
+    </message>
+    <message>
+        <source>On torrent added</source>
+        <translation>При добавлении торрента</translation>
+    </message>
+    <message>
+        <source>On download complete</source>
+        <translation>По завершении скачивания</translation>
+    </message>
+    <message>
+        <source>On seeding complete</source>
+        <translation>По завершении сидирования</translation>
+    </message>
 </context>
 </TS>

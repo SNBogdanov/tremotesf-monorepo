@@ -49,6 +49,12 @@ namespace tremotesf {
         constexpr auto moveCompletedTorrentsEnabledKey = "move_completed_torrents_enabled"_L1;
         constexpr auto movePartialFilesEnabledKey = "move_partial_files_enabled"_L1;
         constexpr auto forceFinishPartialFilesEnabledKey = "force_finish_partial_files_enabled"_L1;
+        constexpr auto scriptTorrentAddedEnabledKey = "script-torrent-added-enabled"_L1;
+        constexpr auto scriptTorrentAddedFilenameKey = "script-torrent-added-filename"_L1;
+        constexpr auto scriptTorrentDoneEnabledKey = "script-torrent-done-enabled"_L1;
+        constexpr auto scriptTorrentDoneFilenameKey = "script-torrent-done-filename"_L1;
+        constexpr auto scriptTorrentDoneSeedingEnabledKey = "script-torrent-done-seeding-enabled"_L1;
+        constexpr auto scriptTorrentDoneSeedingFilenameKey = "script-torrent-done-seeding-filename"_L1;
         constexpr auto scriptTorrentDoneRemoveTorrentEnabledKey = "script_torrent_done_remove_torrent_enabled"_L1;
         constexpr auto scriptTorrentDoneRemoveTempFilesEnabledKey = "script_torrent_done_remove_temp_files_enabled"_L1;
         constexpr auto scriptTorrentDoneRemoveAllFilesEnabledKey = "script_torrent_done_remove_all_files_enabled"_L1;
@@ -351,6 +357,48 @@ namespace tremotesf {
         }
     }
 
+    void ServerSettings::setScriptTorrentAddedEnabled(bool enabled) {
+        mData.scriptTorrentAddedEnabled = enabled;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentAddedEnabledKey, mData.scriptTorrentAddedEnabled);
+        }
+    }
+
+    void ServerSettings::setScriptTorrentAddedFilename(const QString& filename) {
+        mData.scriptTorrentAddedFilename = filename;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentAddedFilenameKey, mData.scriptTorrentAddedFilename);
+        }
+    }
+
+    void ServerSettings::setScriptTorrentDoneEnabled(bool enabled) {
+        mData.scriptTorrentDoneEnabled = enabled;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentDoneEnabledKey, mData.scriptTorrentDoneEnabled);
+        }
+    }
+
+    void ServerSettings::setScriptTorrentDoneFilename(const QString& filename) {
+        mData.scriptTorrentDoneFilename = filename;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentDoneFilenameKey, mData.scriptTorrentDoneFilename);
+        }
+    }
+
+    void ServerSettings::setScriptTorrentDoneSeedingEnabled(bool enabled) {
+        mData.scriptTorrentDoneSeedingEnabled = enabled;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentDoneSeedingEnabledKey, mData.scriptTorrentDoneSeedingEnabled);
+        }
+    }
+
+    void ServerSettings::setScriptTorrentDoneSeedingFilename(const QString& filename) {
+        mData.scriptTorrentDoneSeedingFilename = filename;
+        if (mSaveOnSet) {
+            mRpc->setSessionProperty(scriptTorrentDoneSeedingFilenameKey, mData.scriptTorrentDoneSeedingFilename);
+        }
+    }
+
     void ServerSettings::setScriptTorrentDoneRemoveTorrentEnabled(bool enabled) {
         mData.scriptTorrentDoneRemoveTorrentEnabled = enabled;
         if (mSaveOnSet) {
@@ -648,6 +696,36 @@ namespace tremotesf {
             changed
         );
         setChanged(
+            mData.scriptTorrentAddedEnabled,
+            serverSettings.value(scriptTorrentAddedEnabledKey).toBool(),
+            changed
+        );
+        setChanged(
+            mData.scriptTorrentAddedFilename,
+            serverSettings.value(scriptTorrentAddedFilenameKey).toString(),
+            changed
+        );
+        setChanged(
+            mData.scriptTorrentDoneEnabled,
+            serverSettings.value(scriptTorrentDoneEnabledKey).toBool(),
+            changed
+        );
+        setChanged(
+            mData.scriptTorrentDoneFilename,
+            serverSettings.value(scriptTorrentDoneFilenameKey).toString(),
+            changed
+        );
+        setChanged(
+            mData.scriptTorrentDoneSeedingEnabled,
+            serverSettings.value(scriptTorrentDoneSeedingEnabledKey).toBool(),
+            changed
+        );
+        setChanged(
+            mData.scriptTorrentDoneSeedingFilename,
+            serverSettings.value(scriptTorrentDoneSeedingFilenameKey).toString(),
+            changed
+        );
+        setChanged(
             mData.scriptTorrentDoneRemoveTorrentEnabled,
             serverSettings.value(scriptTorrentDoneRemoveTorrentEnabledKey).toBool(),
             changed
@@ -757,6 +835,12 @@ namespace tremotesf {
              {moveCompletedTorrentsEnabledKey, mData.moveCompletedTorrentsEnabled},
              {movePartialFilesEnabledKey, mData.movePartialFilesEnabled},
              {forceFinishPartialFilesEnabledKey, mData.forceFinishPartialFilesEnabled},
+             {scriptTorrentAddedEnabledKey, mData.scriptTorrentAddedEnabled},
+             {scriptTorrentAddedFilenameKey, mData.scriptTorrentAddedFilename},
+             {scriptTorrentDoneEnabledKey, mData.scriptTorrentDoneEnabled},
+             {scriptTorrentDoneFilenameKey, mData.scriptTorrentDoneFilename},
+             {scriptTorrentDoneSeedingEnabledKey, mData.scriptTorrentDoneSeedingEnabled},
+             {scriptTorrentDoneSeedingFilenameKey, mData.scriptTorrentDoneSeedingFilename},
              {scriptTorrentDoneRemoveTorrentEnabledKey, mData.scriptTorrentDoneRemoveTorrentEnabled},
              {scriptTorrentDoneRemoveTempFilesEnabledKey, mData.scriptTorrentDoneRemoveTempFilesEnabled},
              {scriptTorrentDoneRemoveAllFilesEnabledKey, mData.scriptTorrentDoneRemoveAllFilesEnabled},
