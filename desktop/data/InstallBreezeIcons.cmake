@@ -50,6 +50,7 @@ set(icon_files_to_bundle
     network-disconnect.svg
     network-server.svg
     network-server.svg
+    preferences-other.svg
     preferences-system.svg
     preferences-system-network.svg
     preferences-desktop.svg
