@@ -592,6 +592,11 @@ namespace tremotesf {
     void ServerSettings::update(const QJsonObject& serverSettings) {
         bool changed = false;
 
+        if (mData.rawSessionSettings != serverSettings) {
+            mData.rawSessionSettings = serverSettings;
+            changed = true;
+        }
+
         mData.rpcVersion = serverSettings.value("rpc-version"_L1).toInt();
         mData.minimumRpcVersion = serverSettings.value("rpc-version-minimum"_L1).toInt();
 
@@ -802,9 +807,9 @@ namespace tremotesf {
         }
     }
 
-    void ServerSettings::save() const {
-        mRpc->setSessionProperties(
-            {{downloadDirectoryKey, mData.downloadDirectory},
+    void ServerSettings::save(const QJsonObject& additionalProperties) const {
+        QJsonObject properties{
+            {downloadDirectoryKey, mData.downloadDirectory},
              {trashTorrentFilesKey, mData.trashTorrentFiles},
              {startAddedTorrentsKey, mData.startAddedTorrents},
              {renameIncompleteFilesKey, mData.renameIncompleteFiles},
@@ -867,7 +872,11 @@ namespace tremotesf {
              {dhtEnabledKey, mData.dhtEnabled},
              {lpdEnabledKey, mData.lpdEnabled},
              {maximumPeersPerTorrentKey, mData.maximumPeersPerTorrent},
-             {maximumPeersGloballyKey, mData.maximumPeersGlobally}}
-        );
+             {maximumPeersGloballyKey, mData.maximumPeersGlobally}
+        };
+        for (auto it = additionalProperties.begin(); it != additionalProperties.end(); ++it) {
+            properties.insert(it.key(), it.value());
+        }
+        mRpc->setSessionProperties(std::move(properties));
     }
 }

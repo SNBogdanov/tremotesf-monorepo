@@ -111,6 +111,7 @@ target_sources(tremotesf_objects
     ui/screens/torrentproperties/torrentpropertieswidget.cpp
     ui/screens/torrentproperties/trackersmodel.cpp
     ui/screens/torrentproperties/trackersviewwidget.cpp
+    ui/screens/serversettings/otherparameterspage.cpp
     ui/screens/serversettings/scriptparameterspage.cpp
     ui/scripts/scriptparametersform.cpp
     ui/scripts/scriptrundialog.cpp
@@ -238,6 +239,7 @@ target_sources(tremotesf_objects
     ui/screens/torrentproperties/torrentpropertieswidget.h
     ui/screens/torrentproperties/trackersmodel.h
     ui/screens/torrentproperties/trackersviewwidget.h
+    ui/screens/serversettings/otherparameterspage.h
     ui/screens/serversettings/scriptparameterspage.h
     ui/scripts/scriptparametersform.h
     ui/scripts/scriptrundialog.h

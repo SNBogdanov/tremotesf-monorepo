@@ -3239,5 +3239,25 @@ Download and install it now?</source>
         <source>On seeding complete</source>
         <translation>По завершении сидирования</translation>
     </message>
+    <message>
+        <source>Other parameters</source>
+        <translation>Другие параметры</translation>
+    </message>
+    <message>
+        <source>Daemon parameters that are not shown on the other pages. Changes are applied with session-set.</source>
+        <translation>Параметры демона, не показанные на остальных страницах. Изменения применяются через session-set.</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Параметр</translation>
+    </message>
+    <message>
+        <source>Invalid value</source>
+        <translation>Некорректное значение</translation>
+    </message>
+    <message>
+        <source>Invalid value for parameter "%1"</source>
+        <translation>Некорректное значение параметра «%1»</translation>
+    </message>
 </context>
 </TS>

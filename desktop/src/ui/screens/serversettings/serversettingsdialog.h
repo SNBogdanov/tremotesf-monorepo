@@ -26,6 +26,7 @@ class KPageWidgetItem;
 
 namespace tremotesf {
     class MountedDirectoriesWidget;
+    class OtherParametersPage;
     class RemoteDirectorySelectionWidget;
     class Rpc;
     class ScriptParametersPage;
@@ -114,6 +115,8 @@ namespace tremotesf {
         QCheckBox* mScriptTorrentDoneRemoveTorrentCheckBox = nullptr;
         QCheckBox* mScriptTorrentDoneRemoveTempFilesCheckBox = nullptr;
         QCheckBox* mScriptTorrentDoneRemoveAllFilesCheckBox = nullptr;
+
+        OtherParametersPage* mOtherParametersPage = nullptr;
 
         QWidget* mSpeedPageWidget = nullptr;
         QCheckBox* mDownloadSpeedLimitCheckBox = nullptr;

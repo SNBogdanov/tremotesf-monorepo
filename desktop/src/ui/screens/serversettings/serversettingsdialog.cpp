@@ -23,6 +23,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QIcon>
+#include <QJsonObject>
 #include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
@@ -50,6 +51,7 @@
 #include "rpc/rpc.h"
 #include "rpc/servers.h"
 #include "rpc/serversettings.h"
+#include "otherparameterspage.h"
 #include "scriptparameterspage.h"
 #include "ui/screens/connectionsettings/servereditdialog.h"
 #include "ui/widgets/remotedirectoryselectionwidget.h"
@@ -345,6 +347,7 @@ namespace tremotesf {
                 mSpeedPageWidget->setEnabled(true);
                 mNetworkPageWidget->setEnabled(true);
                 mScriptsPageWidget->setEnabled(true);
+                mOtherParametersPage->setEnabled(true);
                 loadSettings();
                 updateScriptParametersPage();
             } else {
@@ -356,6 +359,7 @@ namespace tremotesf {
                 mSpeedPageWidget->setEnabled(false);
                 mNetworkPageWidget->setEnabled(false);
                 mScriptsPageWidget->setEnabled(false);
+                mOtherParametersPage->setEnabled(false);
             }
         };
         QObject::connect(mRpc, &Rpc::connectedChanged, this, onConnectedChanged);
@@ -457,6 +461,17 @@ namespace tremotesf {
             }
         }
 
+        QJsonObject otherParameters;
+        QString otherParametersError;
+        if (!mOtherParametersPage->changes(otherParameters, otherParametersError)) {
+            QMessageBox::warning(
+                this,
+                qApp->translate("tremotesf", "Invalid value"),
+                otherParametersError
+            );
+            return;
+        }
+
         ServerSettings* settings = mRpc->serverSettings();
 
         settings->setSaveOnSet(false);
@@ -552,9 +567,9 @@ namespace tremotesf {
         settings->setMaximumPeersPerTorrent(mTorrentPeerLimitSpinBox->value());
         settings->setMaximumPeersGlobally(mGlobalPeerLimitSpinBox->value());
 
-        const auto finish = [this, settings] {
+        const auto finish = [this, settings, otherParameters] {
             Servers::instance()->setCurrentServerMountedDirectories(mMountedDirectoriesWidget->directories());
-            settings->save();
+            settings->save(otherParameters);
             settings->setSaveOnSet(true);
             static_cast<void>(saveConnectionSettings());
             QDialog::accept();
@@ -1257,6 +1272,15 @@ namespace tremotesf {
         );
         scriptsPageLayout->addStretch();
 
+        // Other parameters page
+        mOtherParametersPage = new OtherParametersPage(this);
+        KPageWidgetItem* otherParametersPageItem = mPageWidget->addPage(
+            mOtherParametersPage,
+            //: "Other parameters" server settings page
+            qApp->translate("tremotesf", "Other parameters")
+        );
+        otherParametersPageItem->setIcon(QIcon::fromTheme("preferences-other"_L1));
+
         // Mounted directories page
         mMountedDirectoriesPageWidget = new QWidget(this);
         KPageWidgetItem* mountedDirectoriesPageItem = mPageWidget->addPage(
@@ -1632,5 +1656,6 @@ namespace tremotesf {
         mGlobalPeerLimitSpinBox->setValue(settings->data().maximumPeersGlobally);
 
         mMountedDirectoriesWidget->setRemotePathOs(settings->data().pathOs);
+        mOtherParametersPage->setParameters(settings->data().rawSessionSettings);
     }
 }

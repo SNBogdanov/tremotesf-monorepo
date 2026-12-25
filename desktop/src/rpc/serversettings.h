@@ -5,14 +5,13 @@
 #ifndef TREMOTESF_RPC_SERVERSETTINGS_H
 #define TREMOTESF_RPC_SERVERSETTINGS_H
 
+#include <QJsonObject>
 #include <QObject>
 #include <QStringList>
 #include <QTime>
 
 #include "pathutils.h"
 #include "scriptrunner.h"
-
-class QJsonObject;
 
 namespace tremotesf {
     class Rpc;
@@ -50,6 +49,8 @@ namespace tremotesf {
         [[nodiscard]] bool hasScriptRunner() const;
         [[nodiscard]] bool hasScriptRunnerSettings() const;
         [[nodiscard]] bool hasRestartDaemon() const;
+
+        QJsonObject rawSessionSettings;
 
         int rpcVersion = 0;
         int minimumRpcVersion = 0;
@@ -199,7 +200,7 @@ namespace tremotesf {
         void setSaveOnSet(bool save);
 
         void update(const QJsonObject& serverSettings);
-        void save() const;
+        void save(const QJsonObject& additionalProperties = {}) const;
 
         [[nodiscard]] const ServerSettingsData& data() const { return mData; };
 
